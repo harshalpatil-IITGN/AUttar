@@ -1,0 +1,16 @@
+# Replace @handles with real GitHub usernames.
+*                                @harshal-gh
+/contracts/                      @harshal-gh
+/infra/                          @harshal-gh
+/backend/app/domain/             @harshal-gh
+/backend/app/verify/             @harshal-gh
+/backend/app/guardrails/         @harshal-gh
+/backend/app/adapters/storage/   @siddhi-gh
+/backend/app/ingestion/          @siddhi-gh @harshal-gh
+/backend/app/ingestion/facts.py    @nisha-gh
+/backend/app/ingestion/conflict.py @nisha-gh
+/backend/app/ingestion/stale.py    @nisha-gh
+/eval/                           @nisha-gh
+/widget/                         @rishabh-gh
+/admin/                          @rishabh-gh
+/demo/                           @rishabh-gh

@@ -1,0 +1,29 @@
+# Project-level Codex config. Run /debug-config inside Codex to confirm what is active.
+# Set `model` from the /model list on your account (pick the most capable general model
+# for the plan profile). Names change often, so none is hard-coded here.
+
+approval_policy = "on-request"
+sandbox_mode = "workspace-write"
+model_reasoning_effort = "medium"       # daily default
+plan_mode_reasoning_effort = "high"     # planning runs
+
+[sandbox_workspace_write]
+network_access = false
+
+# codex --profile plan    -> Phase 0 audit, roadmap, hard design work (read-only)
+[profiles.plan]
+model_reasoning_effort = "high"
+approval_policy = "untrusted"
+sandbox_mode = "read-only"
+
+# codex --profile build   -> scaffolding and normal feature work
+[profiles.build]
+model_reasoning_effort = "medium"
+approval_policy = "on-request"
+sandbox_mode = "workspace-write"
+
+# codex --profile review  -> rare: verifier design review, security review (read-only)
+[profiles.review]
+model_reasoning_effort = "xhigh"
+approval_policy = "untrusted"
+sandbox_mode = "read-only"
