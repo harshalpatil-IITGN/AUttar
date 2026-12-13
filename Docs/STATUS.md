@@ -10,7 +10,9 @@
 
 ## Data · Siddhi
 
-- **Planned** — snapshot compatibility, prefix-based tombstones, crawler and storage. No crawl scope has been approved. Planned user agent is `AUttarBot/0.1 (hackathon prototype; contact: <team email>)`.
+- **Built** — Phase 2A sitemap inventory, scoped crawl, local snapshot ingestion and SQLite reporting. Synthetic tests cover host redirects, robots, retry and site-block behavior, conditional recrawls, canonical chunk replacement and tombstones, HTML accordions, PDF tables, and deduplication.
+- **Stubbed** — Product and language labels use URL path and text heuristics. Pages with unusually short HTML text are reported for review.
+- **Planned** — Harshal runs the first approved live AU crawl. Browser rendering, vector indexing, and live citation verification are later work.
 
 ## Eval and facts · Nisha
 
