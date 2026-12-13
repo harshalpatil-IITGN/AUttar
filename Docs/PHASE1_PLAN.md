@@ -1,20 +1,23 @@
 # Phase 1 scaffold plan
 
-Build a local, credential-free starting point that each lane can use independently. The first gate is reviewed v1 contracts with a runnable mock. Use the starter kit as the baseline if the legacy source is still unavailable. The [audit](AUDIT.md) records the reuse decisions awaiting source evidence. The [roadmap](ROADMAP.md) assigns product implementation and live gates after the scaffold.
+The first deliverable is a reviewed v1 contract with a credential-free mock API. The fresh AUtter history and `origin/main` already exist. The working copy contains untracked Taxbot source, artifacts and a copied `.env`. Start from the dispositions in [AUDIT.md](AUDIT.md) and the dated lane handoffs in [ROADMAP.md](ROADMAP.md). All paths and commands below describe future PRs.
 
 ## Target tree
 
 ```text
 .
-├── .env.example                       # Root template with names and blank values
+├── .env.example                       # Variable names and blank values
 ├── .gitignore
 ├── .github/
 │   ├── CODEOWNERS
 │   └── workflows/check.yml
 ├── Makefile
-├── pyproject.toml                      # Python 3.11+ with reviewed dependency pins
-├── package.json                        # TypeScript workspace, with lockfile
-├── contracts/                         # Core-owned interfaces and examples
+├── pyproject.toml
+├── requirements/                      # Reviewed Python dependency locks
+├── package.json
+├── package-lock.json
+├── contracts/
+│   ├── AGENTS.md
 │   ├── README.md
 │   ├── openapi.yaml
 │   ├── path.schema.json
@@ -26,28 +29,29 @@ Build a local, credential-free starting point that each lane can use independent
 │   ├── admin.schema.json
 │   └── examples/
 ├── backend/
-│   ├── AGENTS.md                       # Existing shared backend rules
+│   ├── AGENTS.md
 │   ├── app/
 │   │   ├── main.py, config.py, mock.py
-│   │   ├── api/                        # Core routing and Data-owned admin handlers
+│   │   ├── api/                       # Core plumbing, Data admin handlers
 │   │   ├── domain/AGENTS.md            # Core
 │   │   ├── guardrails/, verify/
 │   │   ├── adapters/
 │   │   │   ├── llm/, embeddings/, speech/
 │   │   │   └── storage/AGENTS.md       # Data
-│   │   └── ingestion/AGENTS.md         # Data owns ingestion, Eval owns facts, conflict and stale
+│   │   └── ingestion/AGENTS.md         # Data lifecycle, Eval facts/conflict/stale
 │   └── tests/
 ├── fixtures/
-│   ├── api/, crawl/, chunks/, facts/
-│   └── README.md
+│   ├── README.md
+│   └── api/, crawl/, chunks/, facts/
 ├── eval/
-│   ├── AGENTS.md                       # Existing Eval and facts rules
+│   ├── AGENTS.md
 │   ├── benchmark/dev.jsonl
 │   └── run.py
-├── widget/AGENTS.md                    # Existing Interface rules
-├── admin/AGENTS.md                     # Interface
-├── demo/AGENTS.md                      # Interface
-├── infra/README.md                     # Core ownership and deployment plan
+├── widget/                            # AGENTS.md, manifest, src/ and tests/
+├── admin/                             # AGENTS.md, manifest, src/ and tests/
+├── demo/                              # AGENTS.md and local client walkthrough
+├── infra/AGENTS.md
+├── infra/README.md
 ├── scripts/
 │   ├── dev.ps1, mock.ps1, check.ps1, eval.ps1
 │   └── check_contracts.py, check_ignores.py
@@ -57,79 +61,91 @@ Build a local, credential-free starting point that each lane can use independent
     └── BENCHMARK.md
 ```
 
-The starter kit already supplies the root, backend, eval and widget `AGENTS.md` files. The plan extends local instructions at the nearest paths. Backend guidance names Core ownership for `domain/`, `guardrails/`, `verify/`, provider adapters and app composition. The ingestion guidance names the Data owner and the Eval ownership of `facts.py`, `conflict.py`, and `stale.py`. Interface guidance covers the sibling `admin/` and `demo/` paths explicitly. Contracts and infra stay with Core. Data owns storage and crawl fixtures, Eval owns fact and benchmark fixtures, and Interface owns presentation fixtures. Shared config changes go through lane review with one section per lane in `Docs/STATUS.md`.
+Keep the existing root, backend, eval and widget guidance as the starting point. The new Core files, including `contracts/AGENTS.md` and `infra/AGENTS.md`, specify ownership, verified reveal and contract-change review. Data's storage and ingestion instructions name the local-only fixture path and split its ingestion work from Nisha's `facts.py`, `conflict.py` and `stale.py`. Eval keeps dataset split and scoring rules at `eval/AGENTS.md`. Interface adds `admin/AGENTS.md` and `demo/AGENTS.md` for the siblings and retains mock-first, keyboard and Shadow DOM rules in `widget/AGENTS.md`. Data owns crawl/chunk fixtures, Eval owns facts and benchmark cases, Interface owns presentation cases, and Core owns canonical schema examples at `contracts/examples/`. Shared manifests, scripts and `Docs/STATUS.md` follow lane review.
 
 ## Contracts to freeze
 
-Harshal opens the initial contract PR with all lanes reviewing. Record ownership, v1 compatibility rules, examples, and how to bundle the OpenAPI document for clients. Announce later changes and label the PR `contract-change` before dependent lanes adopt them. CI validates examples against canonical schemas and checks local references. Generate or import type representations from the canonical enum so handwritten copies cannot drift.
+Harshal owns the contract PR. All four lanes review names, types, nullability, error codes, paging, version pins and examples. `contracts/README.md` documents format versions, source of truth, local refs, bundling and semantic validation. Changes after freeze go through Core with a labelled `contract-change` PR and advance notice. Generate or import client/server types from the canonical schemas.
 
-| File | Proposed contents | Consumers |
+| File | Shape or decision | Consumers |
 | --- | --- | --- |
-| `path.schema.json` | `ANSWER`, `GUIDE`, `CLARIFY`, `HAND_OFF`, `CANNOT_FIND`. | All four lanes |
-| `answer.schema.json` | Terminal object with `path`, `language`, `claims[{text, source_ids[]}]`, `followups[]`, optional `handoff_channel`, `confidence`, and resolved source records for display. Fact claims need cited source IDs. Source records contain canonical URL, title and anchor. A refusal can have empty claims and a verified closest-page/care guide when available. `CLARIFY` presents all matching criteria without ranking. | Core, Eval, Interface |
-| `chat-stream.schema.json` | Named SSE `status`, `reveal`, and `error` payloads. Status holds progress codes. The terminal reveal holds the verified answer. Errors carry a stable code and request ID. Define the event order, termination on error, and display behavior on disconnect. | Core, Eval, Interface |
-| `openapi.yaml` | Versioned chat, health, speech and admin routes. Request/response and error schemas, admin authentication, CORS expectations, request limits, retry behavior, and JSON/SSE media types. | All four lanes |
-| `chunk.schema.json` | Deterministic `sha1(canonical_url)#n` IDs, passage text, and URL, title, section anchor, product, page type, tier, language, content hash, effective date and crawl time. Specify nullability, dates and sanitization rules. | Core, Data, Eval |
-| `fact.schema.json` | Product, attribute, value or range, unit, effective date, provenance, and conflict/stale state with a reviewed authoritative source when selected. | Core, Data, Eval, Interface |
-| `snapshot.schema.json` | Snapshot ID, source/embedding/preprocessing versions and dimensions, artifact checksum, created time, status and active pointer semantics. Document staging, atomic activation and rollback in `contracts/README.md`. | Core, Data, Eval |
-| `admin.schema.json` | Crawl run lifecycle and failure fields, refresh/run ID and idempotency, indexed versions and rollback, stale/conflict views and masked audit records. Mock response examples include authorization errors. | Data, Core, Interface |
-| `examples/` | Synthetic happy and failure cases, all five paths, three languages, source joins, stale/conflict facts, snapshot versions, and malformed examples used in negative tests. | All four lanes |
+| `openapi.yaml` | v1 chat, speech, health and admin operations. Define auth, idempotency and cursor parameters, request size limits, bounded timeouts, error envelope and JSON/SSE media types. | All lanes |
+| `path.schema.json` | `ANSWER`, `GUIDE`, `CLARIFY`, `HAND_OFF`, `CANNOT_FIND`. Reused by the answer schema, API and eval labels. | All lanes |
+| `answer.schema.json` | Role result carries `path`, `language`, `claims[{text,source_ids[]}]`, follow-ups, optional official channel and confidence. Define structured criteria/options for `CLARIFY`. A separately typed terminal reveal resolves verified source records with URL, title, anchor and snapshot. `CANNOT_FIND` can have empty claims and optional verified help. | Core, Eval, Interface |
+| `chat-stream.schema.json` | SSE `status` has only progress and request metadata. `reveal` carries the verified terminal payload. `error` has a stable code and request ID. Define ordering, completion and interrupted stream behavior. | Core, Eval, Interface |
+| `chunk.schema.json` | `sha1(canonical_url)#n` chunk ID, text/section/table fields, canonical URL, title, anchor, product, page type, tier, language, hashes, effective date and crawl time. IDs resolve within a pinned snapshot. | Core, Data, Eval |
+| `fact.schema.json` | Product and attribute, exact value/range and unit, effective time and chunk provenance. Provide conflict and stale state, with an auditable authority decision when approved. | All lanes |
+| `snapshot.schema.json` | Snapshot ID, source set/hash, embedding provider/model/revision, dimensions, distance metric, preprocessing and sparse fingerprint, artifact checksums and lifecycle. | Core, Data, Eval |
+| `admin.schema.json` | Run states, failure codes, last success, refresh/rollback contracts, version list, stale/conflicting facts and masked audit entries. Define separate read/write permissions. | Core, Data, Interface |
+| `examples/` | Synthetic positive and negative examples. Cover all paths, three languages, typed errors, stream interruption, wrong product, conflict/stale, mismatched snapshot and repeated refresh. | All lanes |
 
-Use storage interface notes in `contracts/README.md` for `search` against one active snapshot, keyed chunk reads, fact lookup, run state, and atomic snapshot activation. Data owns implementation shapes inside the adapter. A fixture-backed store fulfills the same Python interface. Agree on stable fixture IDs in the same review so Core and Eval can build their checks independently.
+Document the storage seam in `contracts/README.md`. Core can call `search` against one pinned snapshot, resolve chunks by ID and look up approved facts. Data publishes validated manifests and atomically advances the active version. Duplicate jobs reuse a stable run ID, partial writes remain inactive, and retry or rollback uses immutable artifacts. A fake store and the local SQLite/vector adapter implement the same storage entry points. The validator checks schema shapes and cross-record invariants such as resolving every claim reference in the same snapshot. Negative controls include unknown source IDs and incompatible embedding models with matching dimensions.
 
-## Mock API and client behavior
+The chat API runs size checks and masking before provider or state access. Optional guide and handoff links resolve to cited official sources. Production number verification and routing are roadmap work. The scaffold records their fixture-only status.
 
-`make mock` and `./scripts/mock.ps1` start `backend.app.mock` on loopback port `8001`. FastAPI serves the same v1 shapes proposed for production. Use a documented mock-only scenario header or seeded IDs for deterministic responses. Fixtures are labelled synthetic in the UI and never serve as real AU citations. Fixtures and mock control paths stay outside the production app.
+## Mock API
 
-| Route | Scaffold response and test |
+`make mock` and `./scripts/mock.ps1` start `backend.app.mock:app` on `127.0.0.1:8001`. Seed sample IDs and a mock-only scenario header. The mock uses synthetic payloads without provider initialization, crawling or persistent storage. Use the same v1 HTTP and SSE schema as the future runtime. Static UI dev builds accept an explicit loopback mock origin. Fixtures and mock controls stay outside the public build.
+
+| Endpoint | Scaffold behavior and smoke check |
 | --- | --- |
-| `GET /healthz` | Reports fixture mode and returns 200 without cloud or Ollama. |
-| `POST /v1/chat` | Accepts message, optional session ID, and locale. Sends progress as `status` followed by exactly one `reveal` or terminal `error`; use a fetch streaming client for the POST. Covers all five paths, invalid payload, an interrupted stream, and empty sources on refusal. |
-| `POST /v1/speech/transcriptions` | Deterministic synthetic masked transcript fixture and typed errors for unsupported or oversized inputs. The scaffold exercises the client with fixture audio or a scenario control. Live microphone and provider handling depend on the approved design for spoken credentials. |
-| `GET /v1/admin/crawl/runs` and `GET /v1/admin/crawl/runs/{run_id}` | Serve seeded runs with status, timestamps, last success and failures. Cover missing run and authorization errors. |
-| `POST /v1/admin/crawl/refresh` | Returns a fixture run with 202 and a stable idempotency response for repeat submissions. Check that the mock never performs a crawl. |
-| `GET /v1/admin/conflicts` and `GET /v1/admin/stale` | Return seeded cases with provenance and reviewed authority when present. |
-| `GET /v1/admin/index/versions` and `POST /v1/admin/index/rollback` | List seeded versions and simulate rollbacks with accepted, unavailable-version and unauthorized responses. |
-| `GET /v1/admin/audit` | Returns seeded masked entries. Use dummy mock authorization with 401/403 branches. Production admin auth is a separately reviewed dependency. |
+| `GET /healthz` | Returns 200 and a visible fixture-mode marker without Ollama or cloud dependencies. |
+| `POST /v1/chat` | Accepts message, optional session ID and locale. On a connected stream, returns SSE status and exactly one verified synthetic `reveal` or terminal `error`. Covers all paths, three locales, invalid request and interrupted stream. POST clients use fetch streaming with incremental decode and cancellation. |
+| `POST /v1/speech/transcriptions` | Accepts a strict synthetic audio fixture and returns a masked transcript fixture. Covers denied access, unsupported media and size errors. No storage of raw submissions. |
+| `GET /v1/admin/crawl/runs`, `GET /v1/admin/crawl/runs/{run_id}` | Seeded crawl runs, last success and failures. Check pagination, unknown run and permission errors. |
+| `POST /v1/admin/crawl/refresh` | Returns 202 with run ID. Retries with the same idempotency key return that ID. A changed request under that key returns 409. The mock schedules no real work. |
+| `GET /v1/admin/conflicts`, `GET /v1/admin/stale` | Seeded review states and cited provenance. Include selected authority and unresolved cases. |
+| `GET /v1/admin/index/versions`, `POST /v1/admin/index/rollback` | Seeded active/prior versions and deterministic accepted, missing, incompatible or unauthorized outcomes. |
+| `GET /v1/admin/audit` | Seeded masked records. Dummy role checks exercise 401 and 403 plus permitted reads. |
 
-Check exact event names, response codes and schemas with HTTP smoke tests. Status and error events never hold answer text. UI text uses safe rendering, and links come from verified sources in the final app. Mock state is local and resets on restart. A duplicate refresh must not create duplicate work in either the mock or the later integration.
+Tests assert content types, event order, schema validation, stable retries, and no answer reveal on an interrupted/invalid stream. The widget displays an explicit fixture label. Links in samples resolve only to synthetic example origins. Production role authorization is a separate reviewed implementation under Gate 4. Approve the live speech input boundary before enabling the microphone or external transcription. A trusted device-local transcription and masking step may fit the privacy rule if the team approves and tests it. Raw audio may contain credentials before a transcript exists.
 
-Live voice has a separate design decision. Raw speech can contain credentials before a transcript exists. The owner should decide whether offline on-device transcription can be part of the trusted input guard, where masking occurs before the transcript leaves that boundary, and confirm how that interpretation fits the current masking rule. Keep the cloud speech path synthetic until the team approves a handling design. If the rule cannot be met, record live voice as an unmet requirement.
+## Local setup and CI
 
-## Commands, local mode and CI
+Use a fresh Python 3.11+ virtual environment and a reviewed Node LTS. Verify native Windows and Linux dependency installation using a reference Python version before claiming support for newer versions. Proposed local stack is Ollama for router/answer, `bge-m3` for multilingual embeddings, SQLite for expiring state and FAISS plus BM25 for search. Confirm model IDs/revisions, memory and package installability in the Core/Data review. If FAISS cannot be installed reliably on the team's Windows setup, qualify Chroma behind the same store seam. Retain only one default after qualification. Test doubles cover both Windows/Linux checks and developer setup when a local model is unavailable.
 
-Use Git, Python 3.11+, and a supported Node LTS. Create a virtual environment at `.venv/`, install the pinned scaffold dependencies, and run `npm ci` once the workspace lockfile lands. Local configuration comes from shell settings, with a name-only `.env.example` for documentation. Keep copied `.env` files out of the workspace and never auto-load them. A clean checkout runs these entry points without AWS credentials.
+Proposed Windows setup after the applicable PRs merge. The root README records exact pinned tool versions and local model pull commands when selection is complete.
 
-| Make target | PowerShell counterpart | Behavior |
+```powershell
+py -3.11 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements/dev.lock
+.\.venv\Scripts\python.exe -m pip install --no-deps -e .
+npm ci
+.\scripts\check.ps1
+.\scripts\mock.ps1
+```
+
+Use a static Vite build for the proposed React/TypeScript admin shell. Use a second terminal for `npm run dev --workspace @auttar/admin` when the Interface PR lands. The mock smoke path works with Git, Python and the reviewed packages, with no model download. To try the real local app, start Ollama on loopback, install the approved models, build the small fixture snapshot, set `AUTTAR_MODE=local` and run `.\scripts\dev.ps1`. Put disposable snapshots, SQLite and eval outputs under ignored `data/`. Shell settings feed documented variables. The app never auto-loads copied dotenv files. Expose typed unavailable errors for missing models and unimplemented roles. Local tests fail if a cloud or legacy client initializes. AWS mode only starts with its explicit reviewed storage and provider wiring. Fixture mode has a separate loopback entry point.
+
+| Make target | PowerShell counterpart | Proposed behavior |
 | --- | --- | --- |
-| `make dev` | `./scripts/dev.ps1` | Select `AUTTAR_MODE=local` by default and launch the FastAPI app on loopback `8000`. Scaffold health reports readiness and a typed unavailable response for unimplemented capabilities. npm serves the interface separately. |
-| `make mock` | `./scripts/mock.ps1` | Launch the loopback fixture API with no provider clients, crawler, or persistence. |
-| `make check` | `./scripts/check.ps1` | Run the same schema, mock smoke, ignore, backend and available interface checks. Print failures and return a nonzero exit code on any failed check. Resolve paths from the repo root and use the selected virtual environment. |
-| `make eval` | `./scripts/eval.ps1` | Run dev cases against a selected local/mock API. Emit a small local report and label mock results as fixture checks. Add `make eval-test` for the sealed tagged run later. |
+| `make mock` | `.\scripts\mock.ps1` | Serve the loopback fixture API on port 8001. |
+| `make dev` | `.\scripts\dev.ps1` | Serve the local app on loopback port 8000 with local config and truthful readiness. |
+| `make check` | `.\scripts\check.ps1` | Run a single shared check list for ignores, contracts, offline backend, HTTP and available frontend lint/build/smoke. Return nonzero on any failure and use the repo root plus selected venv explicitly. |
+| `make eval` | `.\scripts\eval.ps1` | Run dev cases against a selected local or mock endpoint and write only local outputs. Label fixture results accordingly. Gate 8 adds the custodian-controlled `make eval-test` for a release tag. |
 
-Select one local stack in the Core/Data review. The proposed baseline is Ollama with a configurable answer/router model and `bge-m3` embeddings, SQLite for state, and FAISS plus BM25 for retrieval. Validate native installability on Windows before pinning FAISS. Use Chroma if the team needs a portable supported adapter, with the same contract. Persist disposable state under ignored `data/`. Document the Ollama startup and model pulls only after exact model IDs and laptop requirements are checked. Start real local mode without cloud credentials, report missing local models clearly, and use injected fakes for deterministic checks. Keep AWS imports/clients on the AWS path, with local tests that fail on cloud initialization or external provider network calls. Production refuses to start with fixture-mode wiring.
+The CI workflow `.github/workflows/check.yml` runs on PRs and `main`. Give its token repository read access. Pin action revisions and dependencies. Use Linux `make check` and Windows `scripts/check.ps1` with native paths. Validate schemas, references and examples, then test mock HTTP semantics and offline backend behavior. Interface PR adds `npm ci`, lint, TypeScript and production bundle checks plus a browser smoke against the mock. Add a secret scanning check with redacted output and an optional equivalent staged pre-commit command documented for local use. Require the resulting CI check through branch protection after it is available. Live crawl, cloud keys, live provider calls and sealed benchmark inputs stay outside ordinary PR CI.
 
-`.github/workflows/check.yml` runs on PRs and `main` with minimal permissions. Use pinned actions and dependencies, `make check` on Linux, and `scripts/check.ps1` on Windows. Run schema and example validation, mock HTTP tests, backend tests, lint and build checks for implemented TypeScript packages, and a redacted gitleaks scan. Use gitleaks with redacted output on staged files in the local pre-commit hook. Provider and integration checks use fakes. Add an offline security fixture group covering raw PII flow and unverified reveal as those tests land. Require the check in branch protection once it exists. Live crawl, IAM credentials, cloud invocation and the sealed benchmark stay outside ordinary PR CI.
+## Ordered PRs
 
-## Review sequence
+Use the existing AUtter baseline. Before staging, get the owner's approval to move the copied `.env` out of this checkout and address confirmed legacy credentials as recorded in the audit. Verify its absence by path. Select and scan explicit reviewed files with redacted output. For every PR use the owned lane branch, a code-owner review, and pass evidence. Keep shared edits small and rebase before publishing. The first PR creates `Docs/STATUS.md` sections for all four lanes. Later PRs update only the sections they own and mark features Built, Stubbed or Planned with evidence.
 
-PRs are additive and reviewable against the latest `main`. Each PR has one owner, the affected CODEOWNERS as reviewers, explicit pass evidence, and an update to the matching `Docs/STATUS.md` lane. The safe Git baseline is a one-time prerequisite to open PRs. The six reviews below can be prepared from the contract examples and merged in dependency order.
-
-| Order and owner | Scope and files | Prerequisite | Accept when |
+| Order and owner | Scope and files | Depends on | Accept when |
 | --- | --- | --- | --- |
-| Bootstrap · Harshal | After approval, write `.gitignore` and `.env.example` and initialize clean AUttar history. Verify ignores and `.env` absence by path before staging. Scan staged files with redacted output before the baseline commit. Set up the private remote, replace CODEOWNERS placeholders, and add collaborators. | Approved workspace/source, GitHub repository and real handles. | Required paths are ignored and only the reviewed root template is allowed. Baseline contains reviewed files from a fresh history. Protect `main` and add the required CI check once PR 1 lands. |
-| PR 1 · Harshal · `harshal/core-v1-contracts` | Add `contracts/`, `scripts/check_contracts.py`, basic Make and PowerShell checks, `.github/workflows/check.yml`, and initial per-lane `Docs/STATUS.md`. | Bootstrap. | Examples and local references pass on Linux and Windows. Invalid path, missing source ID, and wrong fact shapes fail validation. All lanes approve and freeze v1. |
-| PR 2 · Harshal · `harshal/core-mock-api` | Add deterministic FastAPI mock, API examples or fixture pointers, HTTP smoke tests, `make mock`, `scripts/mock.ps1`, and CI coverage. | PR 1 schema shapes and dependency setup. | Loopback API serves all contract scenarios. Tests show status precedes answer reveal and no network client or crawl starts. **Gate 1 completes here.** |
-| PR 3 · Siddhi · `siddhi/data-fixture-store` | Add a fixture store and small crawl/chunk inputs, ownership for storage and ingestion, and `Docs/DATA_MODEL.md` with the local data paths. | PR 1 contracts. Develop with contract examples while PR 2 lands. | Same fixture input yields identical IDs twice. Store get, search and active version tests pass and Core can consume fixture JSON without SQLite. |
-| PR 4 · Harshal · `harshal/core-local-runtime` | Wire backend entry point, `AUTTAR_MODE`, provider boundaries, `make dev`, PowerShell dev script, local setup, Core lane guidance and `infra/README.md`. | PR 1 output types. Use a local fake until PR 3 store lands. | Fresh setup serves local health and honest stub responses without AWS. Misconfiguration yields a typed failure. Stubbed provider roles remain marked Stubbed or Planned until tested. |
-| PR 5 · Rishabh · `rishabh/interface-mock-shell` | Add TypeScript workspace, widget/admin/demo shells, Interface guidance and a browser smoke check. | PR 1 shapes and PR 2 mock for final verification. | Widget shows progress, a cited synthetic answer and a refusal. Admin handles seeded refresh and errors. Keyboard and focus smoke checks pass. |
-| PR 6 · Nisha · `nisha/eval-dev-runner` | Add `eval/run.py`, synthetic `eval/benchmark/dev.jsonl`, `Docs/BENCHMARK.md`, `make eval`, and PowerShell eval script. | PR 1 labels. Mock or an in-process fake serves initial test cases. | Runner consumes validated dev inputs, rejects malformed records, records actual versus expected results and distinguishes mock evidence from product metrics. Sealed inputs stay out of ordinary CI. |
+| **PR 1 · Harshal · `harshal/core-repo-baseline`** | Correct `.gitignore`, add blank `.env.example`, propose real `.github/CODEOWNERS` entries, add ignore check and initial `Docs/STATUS.md`. Review private repo access/protection with owner. | Authorization for hygiene and rotation, real collaborator handles. | All requested root/nested ignore cases pass, blank template and expected Markdown/fixture paths are eligible, copied env is absent, redacted scan clean and only reviewed files are staged. |
+| **PR 2 · Harshal · `harshal/core-v1-contracts`** | Add `contracts/`, validators, minimal `pyproject.toml`/lock, `Makefile` and `scripts/check.ps1`, base `.github/workflows/check.yml` and Core guidance. | PR 1 for merge. All four lanes can review draft schemas during PR 1. | Valid examples and references pass Linux/Windows checks. Invalid path, unresolved source, wrong fact and mixed snapshot tests fail with typed evidence. Owners approve freeze. |
+| **PR 3 · Harshal · `harshal/core-mock-api`** | Add `backend/app/mock.py`, synthetic API scenarios, HTTP tests, Make/PowerShell mock entries. | PR 2. | Scenario smoke covers all paths, status/reveal ordering, idempotency and auth branches. No network service beyond loopback. **Gate 1 completes here.** |
+| **PR 4 · Siddhi · `siddhi/data-fixture-store`** | Add `fixtures/{crawl,chunks}/`, store interface implementation and fake, Data `AGENTS.md` files and `Docs/DATA_MODEL.md`. | PR 2 shapes. Use examples while PR 3 lands. | Fixture ingestion yields stable IDs twice. Store search/read, fingerprint guard and inactive failed publish tests pass. Core/Eval can use seed JSON and fake storage before native DB work. |
+| **PR 5 · Harshal · `harshal/core-local-runtime`** | Add isolated app and typed `AUTTAR_MODE` config, registry roles, `make dev`/PowerShell, Core lane guidance and `infra/README.md`. | PR 2 and reviewed local dependency choices. Inject a fake store while PR 4 lands. | Clean setup serves local health and explicit capability status without AWS or copied env. Fake adapters prove masking occurs before any role call. Real local smoke verifies fixture search/role wiring once pins and models are approved. |
+| **PR 6 · Rishabh · `rishabh/interface-mock-shell`** | Add TypeScript workspace/lock, widget/admin/demo shells and instructions, extracted Next admin patterns, typed client, keyboard and CI build/smoke checks. | PR 2 examples for coding, PR 3 for HTTP acceptance. | Build and browser smoke run without legacy or cloud credentials and show progress, synthetic citations, refusal, seeded admin states and accessible keyboard/focus. Production build excludes mock credentials. |
+| **PR 7 · Nisha · `nisha/eval-dev-runner`** | Add `eval/run.py`, dev JSONL, `fixtures/facts/`, scoring notes, `Docs/BENCHMARK.md` and eval command parity. | PR 2 types. Use a fake response or PR 3 for end-to-end acceptance and PR 4 IDs for ingestion fixtures. | Runner validates case schema, rejects missing labels, records expected/actual results and labels mock numbers as fixture checks. Sealed inputs remain restricted. |
 
-After PRs 1 and 2, Data, Core runtime, Interface and Eval can merge in any compatible order. Rebase before opening each PR. Use the work request and PR templates. Report statuses as Built only for behavior with a passing check, Stubbed for documented fixtures or placeholders, and Planned for the live crawler, verification, cloud, and other product work until each lands.
+After PR 2, frame PRs 3–7 around the examples and independent fakes. Merge each after its acceptance check and required predecessor. Feature PRs then port reusable legacy logic as described in the audit. Candidate and release deploys, real crawl/index publishes and the sealed benchmark are later gates.
 
-## Decisions before implementation
+## Questions and approvals
 
-- Confirm the source path or supply a sanitized source snapshot inside the authorized workspace. Exclude `.env*` content, database exports, logs, raw crawls, generated dependencies and Taxbot history. The owner can choose scaffold-first while that source is prepared.
-- Approve the v1 contract review and private Git bootstrap. Provide GitHub handles and assign a sealed benchmark custodian. Confirm who may authorize admin actions and review a conflicting fact for authoritative-source selection.
-- Approve the authorized hosts and sitemaps, exclusions, PDF scope, and identifying user agent for the Gate 3 crawl. Robots compliance and the 1 request/second cap apply in the approved scope.
-- Approve AWS integration account, budget limits, public demo origins and a pre-release candidate tag for Gate 5. Confirm enabled model and speech capabilities before provider selection, and decide the live voice boundary before connecting microphone input.
+- **Git and credentials.** Confirm real GitHub handles for Siddhi, Nisha and Rishabh, collaborator roles and who can change branch protection. Approve the reviewed baseline file set, relocation of the copied env and the rotation plan for confirmed keys. Confirm who owns rotation with the original issuers.
+- **Product contract and stack.** Approve Phase 1 PRs 1–7, v1 contract review and the React admin extraction from `frontend-next`. Which laptops and model sizes should the local stack support? Confirm the vector engine after Windows/Linux checks. Who owns the sealed split and what measurable quality and latency thresholds govern freeze?
+- **Crawl and authoritative sources.** Which AU hosts, sitemap URLs, exclusions, PDFs and identifying user agent are authorized? Who can review conflicting fees/rates, choose the authoritative source and approve the official help links? Gate 3 needs explicit live crawl or approved evidence authorization.
+- **Admin and voice.** Who can read audit logs, trigger refresh or rollback and review facts? Which admin identity provider and trusted speech-to-masked-text boundary should the prototype use? Approve permissions and audio handling before connecting real data.
+- **AWS and release.** Confirm the approved account, region, enabled providers, per-lane spend limits and demo origins. Approve secrets/IAM and the public candidate deployment separately before the live gate. Confirm who signs the release tag and submission.
