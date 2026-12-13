@@ -1,0 +1,50 @@
+# Configuration and credentials
+.env*
+!/.env.example
+*.pem
+*.key
+
+# Local environments, dependencies and build output
+venv/
+.venv/
+env/
+node_modules/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+.next/
+out/
+dist/
+build/
+
+# Local data, downloads and generated artifacts
+data/
+*.pdf
+*.log
+/backend/*.db*
+/backend/output.txt
+/Docs/*.docx
+/Docs/*.pptx
+
+# Quarantined Taxbot material. See QUARANTINE.md.
+/backend/backfill_documents.py
+/backend/bm25_*.json
+/backend/database.py
+/backend/ingestion.py
+/backend/main.py
+/backend/requirements.txt
+/backend/supabase_table_init.sql
+/frontend/
+/frontend-next/
+/auttar-codex-kit/
+scratch/
+diff.txt
+Stack_Explaination.zip
+Stack_Explaination/
+
+# Local editor and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
