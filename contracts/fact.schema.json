@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Sourced fact",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "product": {
+      "type": "string",
+      "minLength": 1
+    },
+    "attribute": {
+      "type": "string",
+      "minLength": 1
+    },
+    "value": {
+      "oneOf": [
+        {
+          "type": "string",
+          "pattern": "^-?[0-9]+(?:\\.[0-9]+)?$"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "min": {
+              "type": "string",
+              "pattern": "^-?[0-9]+(?:\\.[0-9]+)?$"
+            },
+            "max": {
+              "type": "string",
+              "pattern": "^-?[0-9]+(?:\\.[0-9]+)?$"
+            }
+          },
+          "required": [
+            "min",
+            "max"
+          ]
+        }
+      ]
+    },
+    "unit": {
+      "type": "string",
+      "minLength": 1
+    },
+    "effective_date": {
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "date"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "source_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}#[1-9][0-9]*$"
+    },
+    "review_state": {
+      "type": "string",
+      "enum": [
+        "unreviewed",
+        "authoritative",
+        "disputed",
+        "stale"
+      ]
+    }
+  },
+  "required": [
+    "product",
+    "attribute",
+    "value",
+    "unit",
+    "effective_date",
+    "source_id",
+    "review_state"
+  ]
+}

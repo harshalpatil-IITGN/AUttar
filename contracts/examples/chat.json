@@ -1,0 +1,59 @@
+{
+  "en": {
+    "titles": [
+      "Fixture savings account",
+      "Fixture fixed deposit",
+      "Fixture help desk"
+    ],
+    "claims": [
+      "The sample savings account has a monthly statement.",
+      "Open the sample fixed deposit overview and check the tenure section.",
+      "Which sample product are you asking about?",
+      "Use the fixture help desk for account-specific questions.",
+      "The sample pages do not cover this question."
+    ],
+    "choices": [
+      "Savings account — choose this for a sample account with deposits and withdrawals.",
+      "Fixed deposit — choose this for a sample deposit with a set tenure."
+    ],
+    "followup": "What does the fixture say about the other product?"
+  },
+  "hi": {
+    "titles": [
+      "काल्पनिक बचत खाता",
+      "काल्पनिक सावधि जमा",
+      "काल्पनिक सहायता केंद्र"
+    ],
+    "claims": [
+      "इस उदाहरण के बचत खाते का विवरण हर महीने मिलता है।",
+      "उदाहरण की सावधि जमा का पृष्ठ खोलें और अवधि वाला अनुभाग देखें।",
+      "आप किस उदाहरण वाले उत्पाद के बारे में पूछ रहे हैं?",
+      "खाते से जुड़े सवालों के लिए काल्पनिक सहायता केंद्र का विकल्प देखें।",
+      "इस सवाल का जवाब उदाहरण वाले पृष्ठों में नहीं मिला।"
+    ],
+    "choices": [
+      "बचत खाता — रकम जमा करने और निकालने का उदाहरण।",
+      "सावधि जमा — तय अवधि के लिए रकम जमा करने का उदाहरण।"
+    ],
+    "followup": "दूसरे उदाहरण वाले उत्पाद की जानकारी कहाँ मिलेगी?"
+  },
+  "hinglish": {
+    "titles": [
+      "Fixture savings account",
+      "Fixture fixed deposit",
+      "Fixture help desk"
+    ],
+    "claims": [
+      "Is sample savings account ka statement har mahine milta hai.",
+      "Sample fixed deposit ka page kholkar tenure section dekhein.",
+      "Aap kaunse sample product ke baare mein pooch rahe hain?",
+      "Account se jude sawaal ke liye fixture help desk ka option dekhein.",
+      "Is sawaal ka jawab sample pages mein nahi mila."
+    ],
+    "choices": [
+      "Savings account — paise jama aur withdraw karne ka sample.",
+      "Fixed deposit — fixed tenure ke liye paise jama karne ka sample."
+    ],
+    "followup": "Doosre sample product ki details kahan milengi?"
+  }
+}

@@ -1,0 +1,101 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Public metadata",
+  "$defs": {
+    "health": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "fixture": {
+          "type": "boolean"
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "mock",
+            "local",
+            "aws"
+          ]
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "ok",
+            "degraded"
+          ]
+        }
+      },
+      "required": [
+        "fixture",
+        "mode",
+        "status"
+      ]
+    },
+    "config": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "fixture": {
+          "type": "boolean"
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "mock",
+            "local",
+            "aws"
+          ]
+        },
+        "paths": {
+          "type": "array",
+          "items": {
+            "$ref": "path.schema.json"
+          },
+          "minItems": 5
+        },
+        "locales": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "en",
+              "hi",
+              "hinglish"
+            ]
+          },
+          "minItems": 3
+        },
+        "planned_local_defaults": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "llm": {
+              "type": "string",
+              "minLength": 1
+            },
+            "fallback": {
+              "type": "string",
+              "minLength": 1
+            },
+            "embeddings": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9.-]{0,62}$"
+            }
+          },
+          "required": [
+            "llm",
+            "fallback",
+            "embeddings"
+          ]
+        }
+      },
+      "required": [
+        "fixture",
+        "mode",
+        "paths",
+        "locales",
+        "planned_local_defaults"
+      ]
+    }
+  }
+}

@@ -1,0 +1,329 @@
+openapi: 3.1.0
+info:
+  title: AUttar API
+  version: 1.0.0-draft
+  description: Gate 1 contract. The loopback mock serves synthetic fixtures.
+servers:
+- url: http://127.0.0.1:8001
+paths:
+  /v1/health:
+    get:
+      summary: Read API health
+      responses:
+        '200':
+          description: Schema-validated JSON response
+          content:
+            application/json:
+              schema:
+                $ref: ./public.schema.json#/$defs/health
+  /v1/config:
+    get:
+      summary: Read public configuration
+      responses:
+        '200':
+          description: Schema-validated JSON response
+          content:
+            application/json:
+              schema:
+                $ref: ./public.schema.json#/$defs/config
+  /v1/chat:
+    post:
+      summary: Stream verified chat events
+      description: The request message is transient. Status precedes reveal. A successful stream ends
+        with answer, sources, followups, then done. Failed verification emits done with an error outcome
+        and no reveal events.
+      parameters:
+      - name: X-AUttar-Mock-Path
+        in: header
+        description: Fixture server only.
+        schema:
+          $ref: ./path.schema.json
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ./chat-stream.schema.json#/$defs/request
+      responses:
+        '200':
+          description: UTF-8 SSE frames with JSON data
+          x-event-schema:
+            $ref: ./chat-stream.schema.json
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        '422':
+          description: Schema-validated JSON response
+          content:
+            application/json:
+              schema:
+                $ref: ./admin.schema.json#/$defs/error
+  /v1/admin/crawl/runs:
+    get:
+      summary: List fixture crawl runs
+      security:
+      - adminBearer: []
+      x-required-role: admin
+      responses:
+        '200':
+          description: Schema-validated JSON response
+          content:
+            application/json:
+              schema:
+                $ref: ./admin.schema.json#/$defs/runList
+        '401':
+          description: Schema-validated JSON response
+          content:
+            application/json:
+              schema:
+                $ref: ./admin.schema.json#/$defs/error
+        '403':
+          description: Schema-validated JSON response
+          content:
+            application/json:
+              schema:
+                $ref: ./admin.schema.json#/$defs/error
+  /v1/admin/crawl/runs/{run_id}:
+    parameters:
+    - name: run_id
+      in: path
+      required: true
+      schema:
+        type: string
+        minLength: 1
+    get:
+      summary: Read a fixture crawl run
+      security:
+      - adminBearer: []
+      x-required-role: admin
+      responses:
+        '200':
+          description: Schema-validated JSON response
+          content:
+            application/json:
+              schema:
+                $ref: ./admin.schema.json#/$defs/run
+        '401':
+          description: Schema-validated JSON response
+          content:
+            application/json:
+              schema:
+                $ref: ./admin.schema.json#/$defs/error
+        '403':
+          description: Schema-validated JSON response
+          content:
+            application/json:
+              schema:
+                $ref: ./admin.schema.json#/$defs/error
+        '404':
+          description: Schema-validated JSON response
+          content:
+            application/json:
+              schema:
+                $ref: ./admin.schema.json#/$defs/error
+  /v1/admin/crawl/refresh:
+    post:
+      summary: Queue a fixture crawl run
+      security:
+      - adminBearer: []
+      x-required-role: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ./admin.schema.json#/$defs/refreshRequest
+      responses:
+        '202':
+          description: Schema-validated JSON response
+          content:
+            application/json:
+              schema:
+                $ref: ./admin.schema.json#/$defs/run
+        '401':
+          description: Schema-validated JSON response
+          content:
+            application/json:
+              schema:
+                $ref: ./admin.schema.json#/$defs/error
+        '403':
+          description: Schema-validated JSON response
+          content:
+            application/json:
+              schema:
+                $ref: ./admin.schema.json#/$defs/error
+        '409':
+          description: Schema-validated JSON response
+          content:
+            application/json:
+              schema:
+                $ref: ./admin.schema.json#/$defs/error
+        '422':
+          description: Schema-validated JSON response
+          content:
+            application/json:
+              schema:
+                $ref: ./admin.schema.json#/$defs/error
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-zA-Z0-9_-]{1,64}$
+  /v1/admin/conflicts:
+    get:
+      summary: List fact conflicts
+      security:
+      - adminBearer: []
+      x-required-role: admin
+      responses:
+        '200':
+          description: Schema-validated JSON response
+          content:
+            application/json:
+              schema:
+                $ref: ./admin.schema.json#/$defs/conflictList
+        '401':
+          description: Schema-validated JSON response
+          content:
+            application/json:
+              schema:
+                $ref: ./admin.schema.json#/$defs/error
+        '403':
+          description: Schema-validated JSON response
+          content:
+            application/json:
+              schema:
+                $ref: ./admin.schema.json#/$defs/error
+  /v1/admin/stale:
+    get:
+      summary: List stale pages
+      security:
+      - adminBearer: []
+      x-required-role: admin
+      responses:
+        '200':
+          description: Schema-validated JSON response
+          content:
+            application/json:
+              schema:
+                $ref: ./admin.schema.json#/$defs/staleList
+        '401':
+          description: Schema-validated JSON response
+          content:
+            application/json:
+              schema:
+                $ref: ./admin.schema.json#/$defs/error
+        '403':
+          description: Schema-validated JSON response
+          content:
+            application/json:
+              schema:
+                $ref: ./admin.schema.json#/$defs/error
+  /v1/admin/index/versions:
+    get:
+      summary: List index snapshots
+      security:
+      - adminBearer: []
+      x-required-role: admin
+      responses:
+        '200':
+          description: Schema-validated JSON response
+          content:
+            application/json:
+              schema:
+                $ref: ./admin.schema.json#/$defs/versionList
+        '401':
+          description: Schema-validated JSON response
+          content:
+            application/json:
+              schema:
+                $ref: ./admin.schema.json#/$defs/error
+        '403':
+          description: Schema-validated JSON response
+          content:
+            application/json:
+              schema:
+                $ref: ./admin.schema.json#/$defs/error
+  /v1/admin/index/rollback:
+    post:
+      summary: Activate a compatible prior snapshot
+      security:
+      - adminBearer: []
+      x-required-role: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ./admin.schema.json#/$defs/rollbackRequest
+      responses:
+        '200':
+          description: Schema-validated JSON response
+          content:
+            application/json:
+              schema:
+                $ref: ./admin.schema.json#/$defs/rollbackResult
+        '401':
+          description: Schema-validated JSON response
+          content:
+            application/json:
+              schema:
+                $ref: ./admin.schema.json#/$defs/error
+        '403':
+          description: Schema-validated JSON response
+          content:
+            application/json:
+              schema:
+                $ref: ./admin.schema.json#/$defs/error
+        '404':
+          description: Schema-validated JSON response
+          content:
+            application/json:
+              schema:
+                $ref: ./admin.schema.json#/$defs/error
+        '409':
+          description: Schema-validated JSON response
+          content:
+            application/json:
+              schema:
+                $ref: ./admin.schema.json#/$defs/error
+        '422':
+          description: Schema-validated JSON response
+          content:
+            application/json:
+              schema:
+                $ref: ./admin.schema.json#/$defs/error
+  /v1/admin/audit:
+    get:
+      summary: List masked audit entries
+      security:
+      - adminBearer: []
+      x-required-role: admin
+      responses:
+        '200':
+          description: Schema-validated JSON response
+          content:
+            application/json:
+              schema:
+                $ref: ./admin.schema.json#/$defs/auditList
+        '401':
+          description: Schema-validated JSON response
+          content:
+            application/json:
+              schema:
+                $ref: ./admin.schema.json#/$defs/error
+        '403':
+          description: Schema-validated JSON response
+          content:
+            application/json:
+              schema:
+                $ref: ./admin.schema.json#/$defs/error
+components:
+  securitySchemes:
+    adminBearer:
+      type: http
+      scheme: bearer
+      description: Requires a valid identity with the admin role.
