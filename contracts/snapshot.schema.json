@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Snapshot manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "index_name": {
+      "type": "string",
+      "pattern": "^auttar-[a-z0-9][a-z0-9.-]*-[1-9][0-9]*d$"
+    },
+    "embedding": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "provider": {
+          "type": "string",
+          "minLength": 1
+        },
+        "model": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9.-]{0,62}$"
+        },
+        "revision": {
+          "type": "string",
+          "minLength": 1
+        },
+        "dimension": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "preprocessing": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "provider",
+        "model",
+        "revision",
+        "dimension",
+        "preprocessing"
+      ]
+    },
+    "metric": {
+      "type": "string",
+      "enum": [
+        "cosine",
+        "dotproduct",
+        "l2"
+      ]
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "active",
+        "ready",
+        "retired"
+      ]
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "id",
+    "index_name",
+    "embedding",
+    "metric",
+    "status",
+    "created_at"
+  ]
+}

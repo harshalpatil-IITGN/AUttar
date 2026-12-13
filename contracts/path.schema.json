@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AUttar answer path",
+  "type": "string",
+  "enum": [
+    "ANSWER",
+    "GUIDE",
+    "CLARIFY",
+    "HAND_OFF",
+    "CANNOT_FIND"
+  ]
+}

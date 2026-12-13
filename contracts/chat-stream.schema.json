@@ -1,0 +1,212 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Chat SSE event",
+  "oneOf": [
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "event": {
+          "const": "status"
+        },
+        "data": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "fixture": {
+              "type": "boolean"
+            },
+            "stage": {
+              "type": "string",
+              "enum": [
+                "checking_sources",
+                "verified"
+              ]
+            }
+          },
+          "required": [
+            "fixture",
+            "stage"
+          ]
+        }
+      },
+      "required": [
+        "event",
+        "data"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "event": {
+          "const": "answer"
+        },
+        "data": {
+          "$ref": "answer.schema.json"
+        }
+      },
+      "required": [
+        "event",
+        "data"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "event": {
+          "const": "sources"
+        },
+        "data": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "fixture": {
+              "type": "boolean"
+            },
+            "sources": {
+              "type": "array",
+              "items": {
+                "$ref": "answer.schema.json#/$defs/source"
+              },
+              "minItems": 0
+            }
+          },
+          "required": [
+            "fixture",
+            "sources"
+          ]
+        }
+      },
+      "required": [
+        "event",
+        "data"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "event": {
+          "const": "followups"
+        },
+        "data": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "fixture": {
+              "type": "boolean"
+            },
+            "followups": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "minItems": 0
+            }
+          },
+          "required": [
+            "fixture",
+            "followups"
+          ]
+        }
+      },
+      "required": [
+        "event",
+        "data"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "event": {
+          "const": "done"
+        },
+        "data": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "fixture": {
+                  "type": "boolean"
+                },
+                "outcome": {
+                  "const": "ok"
+                }
+              },
+              "required": [
+                "fixture",
+                "outcome"
+              ]
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "fixture": {
+                  "type": "boolean"
+                },
+                "outcome": {
+                  "const": "error"
+                },
+                "code": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "fixture",
+                "outcome",
+                "code"
+              ]
+            }
+          ]
+        }
+      },
+      "required": [
+        "event",
+        "data"
+      ]
+    }
+  ],
+  "$defs": {
+    "request": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "pattern": "\\S"
+        },
+        "locale": {
+          "type": "string",
+          "enum": [
+            "en",
+            "hi",
+            "hinglish"
+          ]
+        },
+        "session_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-]{1,64}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "message"
+      ]
+    }
+  }
+}

@@ -3,7 +3,8 @@
 ## Core · Harshal
 
 - **Built** — repository ignore checks, in-place Taxbot quarantine and a blank configuration template.
-- **Planned** — v1 mock and contracts, production verifier, provider interfaces and local runtime. Local baseline is a Windows laptop with 16 GB RAM and no GPU. Target Ollama `llama3.1:8b` with a 3–4B fallback, `bge-m3` behind the embeddings interface and a fake LLM for tests.
+- **Built** — v1 JSON Schemas and OpenAPI, loopback SSE/admin mock, and contract suite. On native Windows, `make check` and the standalone contract suite passed all 34 cases. Both mock launchers passed real loopback HTTP checks. Gate 1 is ready for review.
+- **Planned** — production verifier, provider interfaces and local runtime. Local baseline is a Windows laptop with 16 GB RAM and no GPU. Target Ollama `llama3.1:8b` with a 3–4B fallback, `bge-m3` behind the embeddings interface and a fake LLM for tests.
 
 ## Data · Siddhi
 
