@@ -18,7 +18,7 @@ Shared files (`pyproject.toml`, `package.json`, `Makefile`, `.env.example`, `Doc
 ## Rules that remove dependencies
 1. **Contracts first.** `contracts/` holds the OpenAPI spec, answer JSON schema, chunk and fact schemas, and the path enum. Only Harshal changes them (PR labelled `contract-change`, announced in chat).
 2. **Nobody waits on someone else's code.** `make mock` serves a fake `/v1/chat` and admin API for the interface lane. `fixtures/` feeds ingestion. A fake LLM drives tests. Local mode needs no AWS.
-3. **Own your credits.** Each person's $100 funds their lane: Siddhi (DynamoDB, S3), Rishabh (S3 and CloudFront previews), Nisha (Bedrock runs for evaluation), Harshal (API deploy and integration). The shared integration stack lives in Harshal's account. Everyone sets a budget alert.
+3. **Share the team budget.** Use the organiser-provisioned team account in Mumbai (ap-south-1). The USD 100 limit covers all lanes and services combined. Nisha coordinates access and checks alerts. Agree on spend before starting cloud resources.
 4. **Big files stay out of git.** Raw crawls, index snapshots and eval outputs go to a versioned S3 bucket. Git holds code, schemas, small fixtures, benchmark `.jsonl` and release reports.
 
 ## Daily flow
