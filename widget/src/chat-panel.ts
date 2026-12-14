@@ -1,0 +1,271 @@
+// The chat panel. The loader (auttar-assistant.ts) imports this file only when
+// the user first opens the assistant, so pages that never open it never
+// download it.
+//
+// Safety rule: text from the server is only ever placed with `textContent` or
+// as an attribute value, never as HTML, so a fixture (or a crawled page) can't
+// inject markup or scripts into the widget.
+
+import { ChatError, collectVerified, sourceHref, streamChat, toView, type AnswerView } from './chat-client'
+import { PANEL_STYLES } from './panel-styles'
+import type { AnswerPath, Locale } from './types'
+
+export interface PanelConfig {
+  apiBase: string
+  locale: Locale
+  mockPath: AnswerPath | null
+}
+
+const STRINGS = {
+  title: 'AUttar',
+  subtitle: "Answers only from AU's website, with sources.",
+  close: 'Close',
+  closeLabel: 'Close the AUttar assistant',
+  label: 'Your question',
+  hint: 'Press Enter to ask. Never type OTPs, PINs, passwords or account numbers.',
+  ask: 'Ask',
+  cancel: 'Cancel',
+  retry: 'Try again',
+  empty: 'Type a question first.',
+  checking: 'Checking sources…',
+  verified: 'Sources verified. Preparing the answer…',
+  answered: 'Verified answer below.',
+  refused: 'AUttar could not find this on the website.',
+  cancelled: 'Cancelled. Nothing was shown. Your question is still in the box.',
+  offline: "Couldn't reach AUttar, so nothing was shown. Check the connection and try again.",
+  unverified: "AUttar couldn't verify an answer, so nothing was shown. Please try again.",
+  asked: 'You asked: ',
+  fixture: 'Fixture data (not real AU content)',
+  sourcePrefix: 'Source: ',
+  sourcesPrefix: 'Sources: ',
+  related: 'Related questions',
+}
+
+const LANG_TAG: Record<Locale, string> = { en: 'en', hi: 'hi', hinglish: 'hi-Latn' }
+
+const TEMPLATE = `
+<section class="panel" id="auttar-panel" aria-labelledby="auttar-title">
+  <header>
+    <div>
+      <h2 id="auttar-title"></h2>
+      <p class="subtitle"></p>
+    </div>
+    <button type="button" class="close"></button>
+  </header>
+  <div class="body">
+    <p class="status" role="status" aria-live="polite"></p>
+    <div class="result" aria-live="polite"></div>
+    <div class="retry-row" hidden><button type="button" class="retry secondary"></button></div>
+  </div>
+  <form novalidate>
+    <label for="auttar-question"></label>
+    <input id="auttar-question" name="question" type="text" maxlength="2000" autocomplete="off"
+      aria-describedby="auttar-hint" />
+    <p class="hint" id="auttar-hint"></p>
+    <div class="actions">
+      <button type="submit" class="ask"></button>
+      <button type="button" class="cancel secondary" hidden></button>
+    </div>
+  </form>
+</section>`
+
+export class ChatPanel {
+  readonly element: HTMLElement
+  private readonly status: HTMLElement
+  private readonly result: HTMLElement
+  private readonly retryRow: HTMLElement
+  private readonly input: HTMLInputElement
+  private readonly askButton: HTMLButtonElement
+  private readonly cancelButton: HTMLButtonElement
+  private controller: AbortController | null = null
+  private lastQuestion = ''
+
+  constructor(
+    private readonly getConfig: () => PanelConfig,
+    private readonly onClose: () => void,
+  ) {
+    const template = document.createElement('template')
+    template.innerHTML = TEMPLATE // constant markup only; no server text here
+    this.element = template.content.firstElementChild!.cloneNode(true) as HTMLElement
+    const style = document.createElement('style')
+    style.textContent = PANEL_STYLES
+    this.element.prepend(style)
+
+    const $ = <T extends Element>(selector: string) => this.element.querySelector<T>(selector)!
+    $('h2').textContent = STRINGS.title
+    $('.subtitle').textContent = STRINGS.subtitle
+    const close = $<HTMLButtonElement>('.close')
+    close.textContent = STRINGS.close
+    close.setAttribute('aria-label', STRINGS.closeLabel)
+    $('label').textContent = STRINGS.label
+    $('.hint').textContent = STRINGS.hint
+    this.status = $('.status')
+    this.result = $('.result')
+    this.retryRow = $('.retry-row')
+    this.input = $('input')
+    this.askButton = $('.ask')
+    this.askButton.textContent = STRINGS.ask
+    this.cancelButton = $('.cancel')
+    this.cancelButton.textContent = STRINGS.cancel
+    const retry = $<HTMLButtonElement>('.retry')
+    retry.textContent = STRINGS.retry
+
+    $('form').addEventListener('submit', (event) => {
+      event.preventDefault()
+      void this.ask(this.input.value)
+    })
+    this.cancelButton.addEventListener('click', () => this.cancel())
+    retry.addEventListener('click', () => void this.ask(this.lastQuestion))
+    close.addEventListener('click', () => this.onClose())
+    this.element.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') {
+        event.stopPropagation()
+        this.onClose()
+      }
+    })
+  }
+
+  focusInput(): void {
+    this.input.focus()
+  }
+
+  /** Stops the request in flight, if any. Partial content is discarded. */
+  cancel(): void {
+    this.controller?.abort()
+  }
+
+  async ask(raw: string): Promise<void> {
+    const question = raw.trim()
+    if (!question) {
+      this.setStatus(STRINGS.empty)
+      this.input.focus()
+      return
+    }
+
+    this.controller?.abort() // a new question replaces any older one
+    const controller = new AbortController()
+    this.controller = controller
+    this.lastQuestion = question
+    this.result.replaceChildren()
+    this.retryRow.hidden = true
+    this.setBusy(true)
+    this.setStatus(STRINGS.checking) // shown at once, before the network replies
+
+    const config = this.getConfig()
+    try {
+      const verified = await collectVerified(
+        streamChat(
+          { message: question, locale: config.locale },
+          { apiBase: config.apiBase, mockPath: config.mockPath, signal: controller.signal },
+        ),
+        (stage) => {
+          if (this.controller === controller) this.setStatus(stage === 'verified' ? STRINGS.verified : STRINGS.checking)
+        },
+      )
+      if (this.controller !== controller) return
+      const view = toView(verified) // throws if any citation fails to resolve
+      this.render(question, view)
+      this.setStatus(view.path === 'CANNOT_FIND' ? STRINGS.refused : STRINGS.answered)
+      this.input.value = ''
+    } catch (error) {
+      if (this.controller !== controller) return // a newer question took over
+      if (controller.signal.aborted) {
+        this.setStatus(STRINGS.cancelled)
+      } else {
+        const code = error instanceof ChatError ? error.code : 'unexpected_error'
+        console.warn('[auttar] chat failed:', code)
+        this.setStatus(isConnectionProblem(code) ? STRINGS.offline : STRINGS.unverified)
+      }
+      this.result.replaceChildren() // never leave partial content behind
+      this.retryRow.hidden = false
+    } finally {
+      if (this.controller === controller) {
+        this.controller = null
+        this.setBusy(false)
+      }
+    }
+  }
+
+  private setStatus(text: string): void {
+    this.status.textContent = text
+  }
+
+  private setBusy(busy: boolean): void {
+    // A focused button that becomes disabled or hidden drops keyboard focus to
+    // the page, so hand focus to the control that takes its place.
+    const moveFrom = busy ? this.askButton : this.cancelButton
+    const hadFocus = moveFrom.matches(':focus')
+    this.status.dataset.busy = String(busy)
+    this.result.setAttribute('aria-busy', String(busy))
+    this.askButton.disabled = busy
+    this.cancelButton.hidden = !busy
+    if (hadFocus) (busy ? this.cancelButton : this.input).focus()
+  }
+
+  /** Builds the whole answer off-screen, then swaps it in at once. */
+  private render(question: string, view: AnswerView): void {
+    const block = document.createElement('div')
+    block.className = 'answer'
+    block.lang = LANG_TAG[view.language]
+    block.dataset.path = view.path
+
+    const asked = el('p', 'asked', STRINGS.asked)
+    asked.append(el('q', '', question))
+    asked.lang = LANG_TAG[this.getConfig().locale]
+    block.append(asked)
+    if (view.fixture) block.append(el('span', 'tag', STRINGS.fixture))
+    if (view.notice) block.append(el('p', 'notice', view.notice))
+
+    if (view.items.length) {
+      const list = el('ul', 'claims')
+      for (const item of view.items) {
+        const li = el('li')
+        li.append(el('p', '', item.text))
+        const cite = el('p', 'cite', item.sources.length > 1 ? STRINGS.sourcesPrefix : STRINGS.sourcePrefix)
+        item.sources.forEach((source, index) => {
+          if (index > 0) cite.append(', ')
+          const link = el('a', '', source.title) // the page title is the link text
+          link.setAttribute('href', sourceHref(source)!)
+          link.setAttribute('target', '_blank')
+          link.setAttribute('rel', 'noopener noreferrer')
+          cite.append(link)
+        })
+        li.append(cite)
+        list.append(li)
+      }
+      block.append(list)
+    }
+
+    if (view.followups.length) {
+      const section = el('div', 'followups')
+      section.append(el('h3', '', STRINGS.related))
+      const list = el('ul')
+      for (const text of view.followups) {
+        const button = el('button', 'secondary', text)
+        button.setAttribute('type', 'button')
+        button.addEventListener('click', () => {
+          this.input.value = text
+          void this.ask(text)
+        })
+        const li = el('li')
+        li.append(button)
+        list.append(li)
+      }
+      section.append(list)
+      block.append(section)
+    }
+
+    this.result.replaceChildren(block)
+  }
+}
+
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = ''): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tag)
+  if (className) node.className = className
+  if (text) node.textContent = text
+  return node
+}
+
+function isConnectionProblem(code: string): boolean {
+  return code === 'network_error' || code === 'stream_ended_early' || code === 'empty_body' || code.startsWith('http_')
+}
