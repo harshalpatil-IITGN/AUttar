@@ -74,3 +74,67 @@ def test_changes_to_snapshot_passages_are_detected(snapshot_payload):
     snapshot_payload["chunks"][0]["text"] = "Changed synthetic passage."
     with pytest.raises(ValueError, match="does not match"):
         LiveSnapshot(snapshot_payload, approved_host=HOST)
+
+@pytest.mark.parametrize("secret", [
+    "OTP 987654", "PIN 1928", "CVV 742", "card number 0000 1111 2222 3333",
+    "account number 000-111-222-333", "aadhaar १२३४ ५६७८ ९०१२",
+    "email fixture-person@example.invalid", "PIN １２\u200b３４",
+])
+def test_gate4_sensitive_input_refuses_before_retrieval(snapshot_payload, monkeypatch, caplog, secret):
+    from backend.app.guardrails.mask import mask_question
+
+    masked = mask_question(secret)
+    assert masked.sensitive and "[MASKED]" in masked.text
+    assert not any(char.isdecimal() for char in masked.text)
+    assert "example.invalid" not in masked.text
+
+    snapshot = LiveSnapshot(snapshot_payload, approved_host=HOST)
+    def fail_if_called(*args, **kwargs):
+        pytest.fail("Sensitive request reached retrieval")
+    monkeypatch.setattr(snapshot.index, "search", fail_if_called)
+    client = TestClient(create_app(snapshot))
+    response = client.post("/v1/chat", json={"message": f"{QUESTION} {secret}"})
+    assert response.status_code == 200
+    assert "CANNOT_FIND" in response.text
+    assert secret not in response.text and secret not in caplog.text
+
+
+def test_gate4_answer_failure_does_not_reveal_exception_text(snapshot_payload, monkeypatch, caplog):
+    snapshot = LiveSnapshot(snapshot_payload, approved_host=HOST)
+    private = "synthetic-provider-private-123456"
+
+    def fail(*args, **kwargs):
+        raise RuntimeError(private)
+
+    monkeypatch.setattr(snapshot.index, "search", fail)
+    response = TestClient(create_app(snapshot)).post("/v1/chat", json={"message": QUESTION})
+    assert response.status_code == 200
+    assert [line for line in response.text.splitlines() if line.startswith("event: ")] == [
+        "event: status", "event: done",
+    ]
+    assert "answer_unavailable" in response.text
+    assert private not in response.text and private not in caplog.text
+
+
+def test_gate4_request_validation_does_not_echo_input(snapshot_payload, caplog):
+    snapshot = LiveSnapshot(snapshot_payload, approved_host=HOST)
+    secret = "fixture-email@example.invalid PIN 8563"
+    response = TestClient(create_app(snapshot)).post(
+        "/v1/chat", json={"message": secret, "locale": "invalid"},
+    )
+    assert response.status_code == 422
+    assert response.json() == {"fixture": False, "code": "invalid_request"}
+    assert secret not in response.text and secret not in caplog.text
+
+
+def test_gate4_exact_source_number_without_review_is_not_revealed(snapshot_payload):
+    from backend.app.domain.live_snapshot import snapshot_id
+
+    chunk, = snapshot_payload["chunks"]
+    chunk["text"] = "This synthetic debit card gives a reward of 7% on imaginary purchases."
+    meta = snapshot_payload["manifest"]
+    meta["id"] = snapshot_id(snapshot_payload["source"], meta["embedding"], [chunk])
+    snapshot = LiveSnapshot(snapshot_payload, approved_host=HOST)
+    assert not verify_excerpt(chunk, chunk["text"])
+    answer, sources = answer_query(snapshot, QUESTION, "en")
+    assert answer["path"] == "CANNOT_FIND" and sources == []

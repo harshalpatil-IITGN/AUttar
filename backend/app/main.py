@@ -1,12 +1,17 @@
-"""Loopback Gate 3 API for a verified, extractive answer from one AU page."""
+"""Loopback API for a verified, extractive answer from one AU page."""
+
+import logging
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, StreamingResponse
 
 from .chat_transport import ChatRequest, sse
-from .domain.live_answer import answer_query
+from .domain.live_answer import answer_masked_query
 from .domain.live_snapshot import LiveSnapshot
+from .guardrails.mask import mask_question
+
+logger = logging.getLogger(__name__)
 
 
 def create_app(snapshot: LiveSnapshot | None = None) -> FastAPI:
@@ -24,9 +29,18 @@ def create_app(snapshot: LiveSnapshot | None = None) -> FastAPI:
 
     @app.post("/v1/chat")
     def chat(request: ChatRequest):
+        question = mask_question(request.message)
+        locale = request.locale
+
         def events():
             yield sse("status", {"fixture": False, "stage": "checking_sources"})
-            answer, sources = answer_query(snapshot, request.message, request.locale)
+            try:
+                answer, sources = answer_masked_query(snapshot, question, locale)
+            except Exception:
+                # Provider exceptions can carry input or passage text. Emit only a fixed diagnostic.
+                logger.warning("Local answer processing failed")
+                yield sse("done", {"fixture": False, "outcome": "error", "code": "answer_unavailable"})
+                return
             yield sse("status", {"fixture": False, "stage": "verified"})
             yield sse("answer", answer)
             yield sse("sources", {"fixture": False, "sources": sources})
