@@ -1,0 +1,17 @@
+# Case-insensitive regular expressions applied to the URL path.
+# The CLI --limit further narrows this cap. Scope exclusions take priority.
+page_limit: 150
+short_words: 70
+include_blog: false
+include:
+  - 'savings|fixed[-_/]?deposit|deposits?|/fd(?:/|$)'
+  - 'faq|frequently-asked|help|support|contact-us'
+  - 'schedule[-_/]?of[-_/]?charges|(?:fees?|charges?|rates?).*\.pdf$'
+exclude:
+  - '(?:^|/)(?:careers?|investor-relations|media-room)(?:/|$)'
+tiers:
+  1:
+    - 'schedule[-_/]?of[-_/]?charges|(?:fees?|charges?|rates?).*\.pdf$'
+    - '^(?!.*(?:faq|help|support)).*(?:savings|fixed[-_/]?deposit|deposits?|/fd(?:/|$))'
+  2:
+    - 'faq|frequently-asked|help|support|contact-us'

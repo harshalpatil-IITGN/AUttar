@@ -33,7 +33,7 @@ Timeline: Phase 4 build and submission 11-20 Dec 2026. Virtual presentation 22 D
 - Backend Python/FastAPI. Widget: TypeScript web component `<auttar-assistant>` (Shadow DOM, small lazy-loaded loader). Admin console: reuse the better of frontend/frontend-next.
 - AUTTAR_MODE=local: Ollama + multilingual embeddings (bge-m3 or multilingual-e5) + Chroma/FAISS + SQLite. Everyone must be able to run this with no AWS.
 - AUTTAR_MODE=aws: Bedrock (only models enabled in the sandbox; ChatGPT API is also provided), DynamoDB on-demand, S3, CloudFront, Polly, Transcribe (confirm streaming per language), Secrets Manager.
-- Each of the four members has about $100 AWS credit. Avoid hourly-billed services (OpenSearch domains, RDS/Aurora, NAT gateways, SageMaker). Default vector index: FAISS/hnswlib + BM25 saved as a versioned snapshot in S3 and loaded by the API. One small API container; scale only for the load test.
+- The organiser provides one AWS account with a shared USD 100 budget for the whole team. Use Mumbai (ap-south-1). Avoid hourly-billed services (OpenSearch domains, RDS/Aurora, NAT gateways, SageMaker). Default vector index: FAISS/hnswlib + BM25 saved as a versioned snapshot in S3 and loaded by the API. One small API container; scale only for the load test.
 - Legacy Pinecone/Supabase/Gemini adapters: keep only if cleanly isolated, behind flags, off by default.
 
 ## Prototype scope

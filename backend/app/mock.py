@@ -1,6 +1,5 @@
 """Loopback fixture API. It initializes no provider, crawler or persistence."""
 
-import json
 from threading import Lock
 from typing import Annotated, Literal
 
@@ -8,24 +7,13 @@ from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import BaseModel, ConfigDict, StringConstraints
+from pydantic import StringConstraints
 
+from .chat_transport import ChatRequest, ObjectRequest, OpaqueId, sse
 from .index_contract import chunk_prefix, compatible_snapshot
 from .mock_fixtures import CHAT, FIXTURE, ORIGIN, PATHS, TIME, chat_scenario, fact_conflict, snapshots
 
-Locale = Literal["en", "hi", "hinglish"]
 Scope = Literal["all", "savings", "fixed-deposit"]
-OpaqueId = Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9_-]{1,64}$")]
-
-
-class ObjectRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-
-class ChatRequest(ObjectRequest):
-    message: Annotated[str, StringConstraints(min_length=1, max_length=2000, pattern=r"\S")]
-    locale: Locale = "en"
-    session_id: OpaqueId | None = None
 
 
 class RefreshRequest(ObjectRequest):
@@ -46,10 +34,6 @@ def require_admin(
         raise HTTPException(401, "authentication_required", headers={"WWW-Authenticate": "Bearer"})
     if role != "admin":
         raise HTTPException(403, "admin_required")
-
-
-def sse(event, payload):
-    return f"event: {event}\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n"
 
 
 def verified_citations(answer, sources):

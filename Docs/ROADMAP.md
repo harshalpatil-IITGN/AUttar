@@ -54,7 +54,7 @@ Pass when deterministic tests prove factual numbers belong to the cited product 
 
 Pass with an external HTTPS smoke test of the tagged public demo across the allowed origin, including verified answer or refusal and protected admin operations. Rehearse loss of a publish or API rollout. Use a candidate tag from protected `main` for the tag-only deployment rule.
 
-Use the shared integration stack in Harshal's account with one small API container, S3 versioned artifacts, DynamoDB on-demand, approved Bedrock models, Secrets Manager and CloudFront. Each lane sets a budget alert against its roughly $100 credit. Static previews and local smoke checks proceed before cloud access. Use speech fixtures pending the approved voice design.
+Use the shared integration stack in the organiser-provisioned team account with one small API container, S3 versioned artifacts, DynamoDB on-demand, approved Bedrock models, Secrets Manager and CloudFront. Use the organiser-managed budget alerts for the shared USD 100 team budget. Static previews and local smoke checks proceed before cloud access. Use speech fixtures pending the approved voice design.
 
 | Task and lane | Files | Dependencies | Acceptance test | Cross-lane handoff |
 | --- | --- | --- | --- | --- |
