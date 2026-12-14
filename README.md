@@ -6,3 +6,47 @@ Copy everything in this folder into the root of the project repo (keep paths). T
 3. Review `Docs/AUDIT.md`, `Docs/ROADMAP.md`, `Docs/PHASE1_PLAN.md`, then switch to `codex --profile build` for scaffolding.
 
 AU bank website - https://www.au.bank.in/
+
+
+## Run the local Ollama demo on Windows
+
+Use `ollama list` to check the installed models. On a fresh machine, install the missing models:
+
+```powershell
+ollama pull llama3.1:8b
+ollama pull llama3.2:latest
+ollama pull bge-m3:latest
+```
+
+Add these local model settings to your ignored `.env` file.
+
+```dotenv
+AUTTAR_MODE=local
+AUTTAR_OLLAMA_URL=http://127.0.0.1:11434
+AUTTAR_LLM_MODEL=llama3.1:8b
+AUTTAR_LLM_FALLBACK_MODEL=llama3.2:latest
+AUTTAR_EMBEDDING_MODEL=bge-m3:latest
+```
+
+Use an approved canonical URL already present in `data/auttar.db` to build a separate Ollama snapshot. From the project root, opt into the local configuration. Explicit PowerShell environment variables override file values.
+
+```powershell
+$env:AUTTAR_LOAD_LOCAL_ENV = '1'
+.\.venv\Scripts\python.exe -B -m backend.app.domain.live_snapshot --ollama --url 'https://www.au.bank.in/personal-banking/savings-account/aarambh-savings-account'
+Remove-Item Env:AUTTAR_LOAD_LOCAL_ENV
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\dev.ps1 -Ollama
+```
+
+The snapshot stays under `data/`. A fresh clone needs its own approved local crawl or snapshot before serving citations. Rebuild the Ollama snapshot if the embedding model changes.
+
+From a second terminal at the project root:
+
+```powershell
+Set-Location .\widget
+npm.cmd ci
+npm.cmd run dev -- --mode local-api
+```
+
+Open <http://127.0.0.1:5173> and try **What does AU say about RuPay Classic Debit Card?** If port 8000 is in use, stop the older API or start the Ollama API with `-Port 8010` and set `$env:AUTTAR_WIDGET_API_PORT = '8010'` before starting Vite. For the fixture demo, start `scripts/mock.ps1` and use `npm.cmd run dev` from `widget/`.
+
+The Ollama demo supports English topic questions about one indexed AU page. The model selects from checked excerpts and the API returns the matching citations. Numeric answers remain pending the reviewed fact feed.

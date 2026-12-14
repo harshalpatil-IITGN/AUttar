@@ -6,6 +6,7 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, StreamingResponse
 
+from .adapters.ollama import OllamaClient, OllamaSettings
 from .chat_transport import ChatRequest, sse
 from .domain.live_answer import answer_masked_query
 from .domain.live_snapshot import LiveSnapshot
@@ -14,9 +15,13 @@ from .guardrails.mask import mask_question
 logger = logging.getLogger(__name__)
 
 
-def create_app(snapshot: LiveSnapshot | None = None) -> FastAPI:
+def create_app(snapshot: LiveSnapshot | None = None, *, choose=None) -> FastAPI:
     if snapshot is None:
-        snapshot = LiveSnapshot.load()
+        settings = OllamaSettings.load()
+        client = OllamaClient(settings) if settings is not None else None
+        snapshot = LiveSnapshot.load(client=client)
+        if client is not None:
+            choose = client.choose_excerpt
     app = FastAPI(title="AUttar local citation smoke", openapi_url=None, docs_url=None, redoc_url=None)
 
     @app.exception_handler(RequestValidationError)
@@ -35,7 +40,7 @@ def create_app(snapshot: LiveSnapshot | None = None) -> FastAPI:
         def events():
             yield sse("status", {"fixture": False, "stage": "checking_sources"})
             try:
-                answer, sources = answer_masked_query(snapshot, question, locale)
+                answer, sources = answer_masked_query(snapshot, question, locale, choose=choose)
             except Exception:
                 # Provider exceptions can carry input or passage text. Emit only a fixed diagnostic.
                 logger.warning("Local answer processing failed")

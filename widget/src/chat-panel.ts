@@ -209,11 +209,12 @@ export class ChatPanel {
     block.lang = LANG_TAG[view.language]
     block.dataset.path = view.path
 
-    const asked = el('p', 'asked', STRINGS.asked)
-    asked.append(el('q', '', question))
-    asked.lang = LANG_TAG[this.getConfig().locale]
-    block.append(asked)
-    if (view.fixture) block.append(el('span', 'tag', STRINGS.fixture))
+    if (view.fixture) {
+      const asked = el('p', 'asked', STRINGS.asked)
+      asked.append(el('q', '', question))
+      asked.lang = LANG_TAG[this.getConfig().locale]
+      block.append(asked, el('span', 'tag', STRINGS.fixture))
+    }
     if (view.notice) block.append(el('p', 'notice', view.notice))
 
     if (view.items.length) {

@@ -7,10 +7,10 @@
 - **Built** — Gate 2 Core ranks synthetic chunks with BM25 and dense cosine similarity, rejects incompatible embedding fingerprints, and selects a candidate path from the retrieved evidence. The fixture smoke prints ranked IDs and the snapshot ID for English, Hindi and Hinglish cases. Run `python -B -m backend.app.domain.fixture_retrieval`.
 - **Built** — Windows checks run without the optional pytest cache. The PowerShell mock accepts `-Port`, and Make accepts `MOCK_PORT`. The full suite passed 42 tests and a mock on port 8002 returned health while the original mock served port 8001.
 - **Built** — Gate 3 local citation smoke. The loopback chat endpoint searches a versioned snapshot of one reviewed AU URL and verifies each excerpt against its cited chunk before reveal. The Aarambh savings snapshot has 80 chunks. A debit-card query returned a source ID and URL, and the unsupported-topic query returned CANNOT_FIND. Manual source review is pending. The cited chunk has no section anchor.
-- **Stubbed** — Gate 3 uses BM25 with local word-hash vectors and exact excerpts for English prompts in the form What does AU say about TOPIC? Ollama, bge-m3 and production language routing are pending.
+- **Stubbed** — Gate 3 uses BM25 with local word-hash vectors and exact excerpts for English prompts in the form What does AU say about TOPIC? The word-hash smoke remains available. Production language routing is pending.
 - **Built** — Gate 4 Core masks sensitive digits and email before retrieval, refuses sensitive questions and sanitizes malformed requests and processing failures. The deterministic number lock validates INR amounts, percentages, dates and ranges against authoritative literals in the cited chunk for the exact product and attribute. Synthetic fixtures exercise both rejection and normalization. The local endpoint still refuses numeric excerpts pending the reviewed fact feed.
 - **Planned** — Wire reviewed numeric facts into the answer path. Production provider, audit/cache, admin auth, and deployment validation remain pending.
-- **Planned** — production verifier, provider interfaces and local runtime. Local baseline is a Windows laptop with 16 GB RAM and no GPU. Target Ollama `llama3.1:8b` with a 3–4B fallback, `bge-m3` behind the embeddings interface and a fake LLM for tests.
+- **Built** — The opt-in Ollama path builds a pinned BGE-M3 snapshot and combines semantic and keyword retrieval. Local Llama selects from verified excerpts, with a smaller model as fallback. On the stored Aarambh source, the API returned a cited answer and refused an unsupported topic and a synthetic PIN. Numeric answers and broader prompts remain pending.
 
 ## Data · Siddhi
 
@@ -26,4 +26,5 @@
 
 ## Interface · Rishabh
 
-- **Planned** — mock-backed widget and admin console. Admin requires an explicit role check. Voice and AWS deployment are outside Phase 1.
+- **Built** — Rishabh's widget from staging buffers the answer until stream verification completes. Local API mode uses the same stream and hides fixture controls.
+- **Planned** — Admin console, voice, and public deployment.

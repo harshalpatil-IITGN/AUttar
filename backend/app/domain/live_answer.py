@@ -43,7 +43,7 @@ def answer_query(snapshot: LiveSnapshot, message: str, locale: str):
     return answer_masked_query(snapshot, mask_question(message), locale)
 
 
-def answer_masked_query(snapshot: LiveSnapshot, question: MaskedInput, locale: str):
+def answer_masked_query(snapshot: LiveSnapshot, question: MaskedInput, locale: str, *, choose=None):
     answer = {
         "fixture": False, "verified": True, "path": "CANNOT_FIND", "language": locale,
         "claims": [], "notice": REFUSALS[locale], "confidence": 0,
@@ -54,13 +54,20 @@ def answer_masked_query(snapshot: LiveSnapshot, question: MaskedInput, locale: s
     if not intent or SENSITIVE_TOPIC.search(intent[1]):
         return answer, []
     topic = intent[1]
+    candidates = []
     for hit in snapshot.index.search(topic).hits:
         chunk = snapshot.chunks[hit.passage.chunk_id]
         quote = supported_excerpt(chunk["text"], topic)
         if quote and verify_excerpt(chunk, quote):
             record = {key: chunk[key] for key in ("id", "url", "title", "section_anchor")}
-            del answer["notice"]
-            answer.update(path="ANSWER", claims=[{"text": quote, "source_ids": [record["id"]]}],
-                          confidence=1)
-            return answer, [record]
-    return answer, []
+            candidates.append((quote, record))
+    if not candidates:
+        return answer, []
+    index = choose(topic, [quote for quote, _ in candidates]) if choose is not None else 0
+    if type(index) is not int or not 0 <= index < len(candidates):
+        return answer, []
+    quote, record = candidates[index]
+    del answer["notice"]
+    answer.update(path="ANSWER", claims=[{"text": quote, "source_ids": [record["id"]]}],
+                  confidence=1)
+    return answer, [record]

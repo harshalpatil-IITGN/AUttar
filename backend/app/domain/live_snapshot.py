@@ -9,6 +9,7 @@ import sqlite3
 from tempfile import NamedTemporaryFile
 from urllib.parse import urlsplit
 
+from backend.app.adapters.ollama import OllamaClient, OllamaEmbedder, OllamaError, OllamaSettings
 from backend.app.domain.retrieval import HybridIndex, Passage, tokens
 from backend.app.index_contract import chunk_prefix, index_name
 
@@ -16,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[3]
 DATA = ROOT / "data"
 DATABASE = DATA / "auttar.db"
 SNAPSHOT = DATA / "gate3" / "snapshot.json"
+OLLAMA_SNAPSHOT = SNAPSHOT.with_name("ollama_snapshot.json")
 CANONICAL_HOST = "www.au.bank.in"
 
 
@@ -51,12 +53,15 @@ def validate_source(url: str, approved_host: str):
         raise ValueError("Expected a canonical HTTPS source URL on the approved host")
 
 
-def snapshot_id(source, fingerprint, chunks):
-    payload = json.dumps([source, fingerprint, chunks], sort_keys=True, separators=(",", ":"))
+def snapshot_id(source, fingerprint, chunks, vectors=None):
+    content = [source, fingerprint, chunks]
+    if vectors is not None:
+        content.append(vectors)
+    payload = json.dumps(content, sort_keys=True, separators=(",", ":"))
     return "gate3-" + sha256(payload.encode("utf-8")).hexdigest()
 
 
-def build_snapshot(database: Path, url: str, *, approved_host=CANONICAL_HOST):
+def build_snapshot(database: Path, url: str, *, approved_host=CANONICAL_HOST, client=None):
     validate_source(url, approved_host)
     with sqlite3.connect(database.resolve().as_uri() + "?mode=ro", uri=True) as connection:
         chunks = [
@@ -64,13 +69,24 @@ def build_snapshot(database: Path, url: str, *, approved_host=CANONICAL_HOST):
                 "SELECT payload FROM chunks WHERE url=? AND tier=1 ORDER BY id", (url,)
             )
         ]
-    if not chunks or any(chunk["product"] not in {"savings", "fixed-deposit"} for chunk in chunks):
-        raise ValueError("Choose an ingested Tier 1 savings or fixed-deposit source")
+    if not chunks or any(chunk["product"] not in {"savings", "fixed-deposit"} or chunk["lang"] != "en"
+                         for chunk in chunks):
+        raise ValueError("Choose an ingested English Tier 1 savings or fixed-deposit source")
     fingerprint = WordHashEmbedder().fingerprint
+    vectors = None
+    if client is not None:
+        digest = client.model_digest(client.settings.embedding)
+        vectors = []
+        for offset in range(0, len(chunks), 8):
+            vectors.extend(client.embeddings([chunk["text"] for chunk in chunks[offset:offset + 8]]))
+        if client.model_digest(client.settings.embedding) != digest:
+            raise OllamaError("The embedding model changed during the build. Restart the build.")
+        fingerprint = OllamaEmbedder(client, len(vectors[0]), digest).fingerprint
     return {
         "source": url,
+        **({"vectors": vectors} if vectors is not None else {}),
         "manifest": {
-            "id": snapshot_id(url, fingerprint, chunks),
+            "id": snapshot_id(url, fingerprint, chunks, vectors),
             "index_name": index_name(fingerprint["model"], fingerprint["dimension"]),
             "embedding": fingerprint, "metric": "cosine", "status": "ready",
             "created_at": max(chunk["crawled_at"] for chunk in chunks),
@@ -80,11 +96,12 @@ def build_snapshot(database: Path, url: str, *, approved_host=CANONICAL_HOST):
 
 
 class LiveSnapshot:
-    def __init__(self, payload, *, approved_host=CANONICAL_HOST):
+    def __init__(self, payload, *, approved_host=CANONICAL_HOST, client=None):
         manifest, chunks = payload["manifest"], payload["chunks"]
         source = payload["source"]
         validate_source(source, approved_host)
-        if not chunks or manifest["id"] != snapshot_id(source, manifest["embedding"], chunks):
+        vectors = payload.get("vectors")
+        if not chunks or manifest["id"] != snapshot_id(source, manifest["embedding"], chunks, vectors):
             raise ValueError("Snapshot content does not match its manifest")
         prefix = chunk_prefix(source)
         if any(chunk["url"] != source or chunk["tier"] != 1 or chunk["lang"] != "en"
@@ -93,25 +110,40 @@ class LiveSnapshot:
             raise ValueError("Snapshot contains unsupported or mismatched passages")
         self.chunks = {chunk["id"]: chunk for chunk in chunks}
         self.manifest = manifest
+        embedder = WordHashEmbedder()
+        if client is not None:
+            if vectors is None:
+                raise ValueError("Build an Ollama snapshot before starting the Ollama API")
+            embedder = OllamaEmbedder(client, manifest["embedding"]["dimension"])
         self.index = HybridIndex(
             manifest,
             [Passage(chunk["id"], chunk["text"], chunk["product"], chunk["tier"]) for chunk in chunks],
-            WordHashEmbedder(), min_dense_similarity=0.25,
+            embedder, min_dense_similarity=0.25, vectors=vectors,
         )
 
     @classmethod
-    def load(cls, path=SNAPSHOT):
-        return cls(json.loads(in_data(path).read_text(encoding="utf-8")))
+    def load(cls, path=None, *, client=None):
+        path = path or (OLLAMA_SNAPSHOT if client is not None else SNAPSHOT)
+        if not path.is_file():
+            raise ValueError(f"Build the local snapshot first: {path.relative_to(ROOT)}")
+        return cls(json.loads(in_data(path).read_text(encoding="utf-8")), client=client)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--url", required=True, help="Exact canonical URL from the local crawl")
+    parser.add_argument("--ollama", action="store_true", help="Build an Ollama embedding snapshot")
     args = parser.parse_args()
     try:
-        payload = build_snapshot(in_data(DATABASE), args.url)
-        LiveSnapshot(payload)
-        target = in_data(SNAPSHOT)
+        client = None
+        if args.ollama:
+            settings = OllamaSettings.load()
+            if settings is None:
+                raise ValueError("Set AUTTAR_OLLAMA_URL or enable the local .env configuration")
+            client = OllamaClient(settings)
+        payload = build_snapshot(in_data(DATABASE), args.url, client=client)
+        LiveSnapshot(payload, client=client)
+        target = in_data(OLLAMA_SNAPSHOT if client is not None else SNAPSHOT)
         target.parent.mkdir(parents=True, exist_ok=True)
         # Write beside the destination so readers can only observe a complete snapshot.
         with NamedTemporaryFile(mode="w", encoding="utf-8", dir=target.parent, delete=False) as handle:
@@ -122,7 +154,7 @@ def main():
                 temporary.replace(target)
             finally:
                 temporary.unlink(missing_ok=True)
-    except (OSError, ValueError, sqlite3.Error) as error:
+    except (OSError, ValueError, sqlite3.Error, OllamaError) as error:
         parser.exit(1, f"Snapshot build failed: {error}\n")
     print(json.dumps({
         "snapshot_id": payload["manifest"]["id"], "index": payload["manifest"]["index_name"],

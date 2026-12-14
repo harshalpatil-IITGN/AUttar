@@ -25,12 +25,12 @@
   <body>
     <main>
       <h1>AUttar widget demo</h1>
-      <p>
+      <p id="demo-description">
         This page runs the <code>&lt;auttar-assistant&gt;</code> Web Component against the local fixture API
         (<code>127.0.0.1:8001</code>, reached through the Vite proxy). All content is synthetic fixture data.
       </p>
 
-      <fieldset>
+      <fieldset id="fixture-controls">
         <legend>Fixture case to send with the next question</legend>
         <label class="case">
           <input type="radio" name="fixture-case" value="ANSWER" checked />
@@ -42,7 +42,7 @@
         </label>
       </fieldset>
 
-      <p>
+      <p id="locale-controls">
         <label for="demo-locale">Reply language</label>
         <select id="demo-locale">
           <option value="en" selected>English</option>

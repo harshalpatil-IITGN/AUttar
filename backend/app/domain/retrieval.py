@@ -62,6 +62,7 @@ class HybridIndex:
         embedder: Embedder,
         *,
         min_dense_similarity: float,
+        vectors: Sequence[Sequence[float]] | None = None,
     ):
         self.snapshot_id = snapshot["id"]
         self.embedder = embedder
@@ -79,9 +80,10 @@ class HybridIndex:
         self.lengths = {key: sum(counts.values()) for key, counts in self.terms.items()}
         self.average_length = (sum(self.lengths.values()) / len(passages) if passages else 0) or 1
         self.document_frequencies = Counter(word for counts in self.terms.values() for word in counts)
-        self.vectors = {
-            item.chunk_id: unit_vector(embedder.embed(item.text), self.dimension) for item in passages
-        }
+        if vectors is None:
+            vectors = [embedder.embed(item.text) for item in passages]
+        self.vectors = {item.chunk_id: unit_vector(vector, self.dimension)
+                        for item, vector in zip(passages, vectors, strict=True)}
         self.embedding = dict(snapshot["embedding"])
 
     def search(

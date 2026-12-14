@@ -1,10 +1,10 @@
 # AUttar widget: `<auttar-assistant>`
 
-A TypeScript Web Component that a host page adds with one tag. It renders a launcher button inside a Shadow DOM and lazy-loads the chat panel the first time someone opens it. The panel sends `{message, locale}` to `POST /v1/chat`, shows "Checking sources…" at once, buffers the stream, and reveals the answer with its source links only after `done` reports `outcome: "ok"` (see `contracts/README.md`). This version runs against the fixture API only.
+A TypeScript Web Component that a host page adds with one tag. It renders a launcher button inside a Shadow DOM and lazy-loads the chat panel the first time someone opens it. The panel sends `{message, locale}` to `POST /v1/chat`, shows "Checking sources…" at once, buffers the stream, and reveals the answer with its source links only after `done` reports `outcome: "ok"` (see `contracts/README.md`). The demo can use the fixture API on port 8001 or the local citation API on port 8000.
 
 ## Run the demo (Windows PowerShell)
 
-You need Git, Python 3.11+ and Node.js 22.12 or newer (Node 24 LTS is fine). Run everything from a clone of the repo on branch `rishabh/interface-mock-chat`.
+You need Git, Python 3.11+ and Node.js 22.12 or newer (Node 24 LTS is fine). Run everything from a clone with the merged widget.
 
 **Once, from the repo root:** create the Python environment for the fixture API.
 
@@ -38,6 +38,19 @@ On Linux or macOS, use `make mock` (with the virtual environment active) for ter
 3. Open the assistant with **Ask AUttar** (bottom right) or **Open the assistant**, type a question and press Enter.
 
 The page also loads deliberately hostile CSS (serif fonts, pink links, `.panel { display: none !important }`) to show that host styles can't reach inside the Shadow DOM.
+
+## Run against local Ollama
+
+Build the AU snapshot and start the local citation API using the steps in the [project README](../README.md).
+From this directory run:
+
+```powershell
+npm.cmd run dev -- --mode local-api
+```
+
+Open <http://127.0.0.1:5173>. This mode uses the port 8000 proxy and hides the fixture controls. The
+current citation demo accepts the English question shown on the page. The widget waits for the same
+verified answer and sources events in each mode.
 
 ## Other commands (from `widget/`)
 
