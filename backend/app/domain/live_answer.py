@@ -3,10 +3,10 @@
 import re
 
 from backend.app.domain.live_snapshot import LiveSnapshot
+from backend.app.domain.question_topic import question_topic
 from backend.app.guardrails.mask import MaskedInput, mask_question
 from backend.app.verify.number_lock import contains_number
 
-QUESTION = re.compile(r"what does au say about ([a-z][a-z -]{2,70})\??", re.I)
 SENSITIVE_TOPIC = re.compile(r"\b(?:rate|rates|fee|fees|limit|limits|charges?|balance|withdraw|apply|"
                              r"recommend|eligible|eligibility|percent|cost|interest)\b", re.I)
 SENTENCES = re.compile(r"(?<=[.!?])\s+|\n+")
@@ -50,10 +50,9 @@ def answer_masked_query(snapshot: LiveSnapshot, question: MaskedInput, locale: s
     }
     if locale != "en" or question.sensitive:
         return answer, []
-    intent = QUESTION.fullmatch(question.text.strip())
-    if not intent or SENSITIVE_TOPIC.search(intent[1]):
+    topic = question_topic(question.text)
+    if topic is None or SENSITIVE_TOPIC.search(topic):
         return answer, []
-    topic = intent[1]
     candidates = []
     for hit in snapshot.index.search(topic).hits:
         chunk = snapshot.chunks[hit.passage.chunk_id]

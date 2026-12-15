@@ -50,3 +50,14 @@ npm.cmd run dev -- --mode local-api
 Open <http://127.0.0.1:5173> and try **What does AU say about RuPay Classic Debit Card?** If port 8000 is in use, stop the older API or start the Ollama API with `-Port 8010` and set `$env:AUTTAR_WIDGET_API_PORT = '8010'` before starting Vite. For the fixture demo, start `scripts/mock.ps1` and use `npm.cmd run dev` from `widget/`.
 
 The Ollama demo supports English topic questions about one indexed AU page. The model selects from checked excerpts and the API returns the matching citations. Numeric answers remain pending the reviewed fact feed.
+
+## Ask a local source question
+
+With the Ollama API and widget running, try any of these English question forms against the indexed AU page:
+
+- What does AU say about RuPay Classic Debit Card?
+- Which RuPay Classic Debit Card comes with this account?
+- Tell me about RuPay Classic Debit Card.
+- Give me information about RuPay Classic Debit Card.
+
+The response is an exact verified excerpt with its source. Questions about missing topics, rates, fees, personalized recommendations or account actions return a refusal. The current snapshot covers one page and does not provide conversational follow-up context.
