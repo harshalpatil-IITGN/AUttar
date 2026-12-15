@@ -61,3 +61,20 @@ With the Ollama API and widget running, try any of these English question forms 
 - Give me information about RuPay Classic Debit Card.
 
 The response is an exact verified excerpt with its source. Questions about missing topics, rates, fees, personalized recommendations or account actions return a refusal. The current snapshot covers one page and does not provide conversational follow-up context.
+
+## Select multiple source pages
+
+Repeat the snapshot builder's --url argument for each approved canonical page already in the local SQLite crawl.
+The builder accepts up to ten pages. A missing page or incompatible chunk fails the build before the
+active snapshot file is replaced. Existing one-page snapshots still load.
+
+```powershell
+$env:AUTTAR_LOAD_LOCAL_ENV = '1'
+.\.venv\Scripts\python.exe -B -m backend.app.domain.live_snapshot --ollama --url 'https://www.au.bank.in/personal-banking/savings-account/aarambh-savings-account' --url 'https://www.au.bank.in/personal-banking/savings-account/kids-savings-account'
+Remove-Item Env:AUTTAR_LOAD_LOCAL_ENV
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\dev.ps1 -Ollama -Port 8010
+```
+
+For a matching topic, the API can show one checked excerpt per source page with its own citation. When
+more than three indexed pages match, it shows a neutral cited page list. Page-list selection and
+conversation context are pending. Review the selected pages for relevance before expanding the snapshot.

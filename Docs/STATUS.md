@@ -14,6 +14,8 @@
 
 - **Built** — Ordinary English question forms use the existing verified excerpt path. Synthetic tests check source joins and refusal before retrieval for unsupported intent. The input guard and numeric-claim restriction remain active.
 
+- **Built** — The local snapshot builder accepts up to ten selected canonical URLs using repeated --url arguments, retains compatibility with one-page snapshots, and verifies every chunk's source prefix. Answers can show one verified excerpt per matching page, for up to three pages. Broader matches return CLARIFY with cited page titles.
+
 ## Data · Siddhi
 
 - **Built** — Phase 2A sitemap inventory, scoped crawl, local snapshot ingestion and SQLite reporting. Synthetic tests cover host redirects, robots, retry and site-block behavior, conditional recrawls, canonical chunk replacement and tombstones, HTML accordions, PDF tables, and deduplication.

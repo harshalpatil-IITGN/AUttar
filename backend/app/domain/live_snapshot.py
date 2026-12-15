@@ -61,14 +61,22 @@ def snapshot_id(source, fingerprint, chunks, vectors=None):
     return "gate3-" + sha256(payload.encode("utf-8")).hexdigest()
 
 
-def build_snapshot(database: Path, url: str, *, approved_host=CANONICAL_HOST, client=None):
-    validate_source(url, approved_host)
+def build_snapshot(database: Path, url: str | list[str], *, approved_host=CANONICAL_HOST, client=None):
+    urls = sorted(set([url] if isinstance(url, str) else url))
+    if not urls or len(urls) > 10:
+        raise ValueError("Select between one and ten source URLs")
+    for source in urls:
+        validate_source(source, approved_host)
+    chunks = []
     with sqlite3.connect(database.resolve().as_uri() + "?mode=ro", uri=True) as connection:
-        chunks = [
-            json.loads(row[0]) for row in connection.execute(
-                "SELECT payload FROM chunks WHERE url=? AND tier=1 ORDER BY id", (url,)
-            )
-        ]
+        for source in urls:
+            pages = [json.loads(row[0]) for row in connection.execute(
+                "SELECT payload FROM chunks WHERE url=? AND tier=1 ORDER BY id", (source,),
+            )]
+            if not pages:
+                raise ValueError("Every selected source must have ingested Tier 1 chunks")
+            chunks.extend(pages)
+    url = urls[0] if len(urls) == 1 else urls
     if not chunks or any(chunk["product"] not in {"savings", "fixed-deposit"} or chunk["lang"] != "en"
                          for chunk in chunks):
         raise ValueError("Choose an ingested English Tier 1 savings or fixed-deposit source")
@@ -99,15 +107,20 @@ class LiveSnapshot:
     def __init__(self, payload, *, approved_host=CANONICAL_HOST, client=None):
         manifest, chunks = payload["manifest"], payload["chunks"]
         source = payload["source"]
-        validate_source(source, approved_host)
+        urls = [source] if isinstance(source, str) else source
+        if not isinstance(urls, list) or not 1 <= len(urls) <= 10 or len(set(urls)) != len(urls):
+            raise ValueError("Invalid snapshot source list")
+        for url in urls:
+            validate_source(url, approved_host)
         vectors = payload.get("vectors")
         if not chunks or manifest["id"] != snapshot_id(source, manifest["embedding"], chunks, vectors):
             raise ValueError("Snapshot content does not match its manifest")
-        prefix = chunk_prefix(source)
-        if any(chunk["url"] != source or chunk["tier"] != 1 or chunk["lang"] != "en"
-               or not re.fullmatch(re.escape(prefix) + r"[1-9][0-9]*", chunk["id"])
+        if any(chunk["url"] not in urls or chunk["tier"] != 1 or chunk["lang"] != "en"
+               or not re.fullmatch(re.escape(chunk_prefix(chunk["url"])) + r"[1-9][0-9]*", chunk["id"])
                or chunk["product"] not in {"savings", "fixed-deposit"} for chunk in chunks):
             raise ValueError("Snapshot contains unsupported or mismatched passages")
+        if {chunk["url"] for chunk in chunks} != set(urls):
+            raise ValueError("Snapshot has no passages for one of its declared sources")
         self.chunks = {chunk["id"]: chunk for chunk in chunks}
         self.manifest = manifest
         embedder = WordHashEmbedder()
@@ -131,7 +144,8 @@ class LiveSnapshot:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--url", required=True, help="Exact canonical URL from the local crawl")
+    parser.add_argument("--url", required=True, action="append",
+                        help="Exact canonical URL from the local crawl; repeat for multiple pages")
     parser.add_argument("--ollama", action="store_true", help="Build an Ollama embedding snapshot")
     args = parser.parse_args()
     try:

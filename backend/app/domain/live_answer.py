@@ -53,20 +53,33 @@ def answer_masked_query(snapshot: LiveSnapshot, question: MaskedInput, locale: s
     topic = question_topic(question.text)
     if topic is None or SENSITIVE_TOPIC.search(topic):
         return answer, []
-    candidates = []
-    for hit in snapshot.index.search(topic).hits:
+    candidates_by_url = {}
+    for hit in snapshot.index.search(topic, limit=len(snapshot.chunks)).hits:
         chunk = snapshot.chunks[hit.passage.chunk_id]
         quote = supported_excerpt(chunk["text"], topic)
         if quote and verify_excerpt(chunk, quote):
             record = {key: chunk[key] for key in ("id", "url", "title", "section_anchor")}
-            candidates.append((quote, record))
-    if not candidates:
+            candidates_by_url.setdefault(record["url"], []).append((quote, record))
+    if not candidates_by_url:
         return answer, []
-    index = choose(topic, [quote for quote, _ in candidates]) if choose is not None else 0
-    if type(index) is not int or not 0 <= index < len(candidates):
+    if len(candidates_by_url) > 3:
+        records = [group[0][1] for _, group in sorted(candidates_by_url.items())]
+        del answer["notice"]
+        answer.update(
+            path="CLARIFY", confidence=1,
+            notice="Several indexed AU pages cover this topic. Review the source pages below.",
+            options=[{"text": record["title"], "source_ids": [record["id"]]} for record in records],
+        )
+        return answer, records
+    selected = []
+    for _, candidates in sorted(candidates_by_url.items()):
+        index = choose(topic, [quote for quote, _ in candidates]) if choose is not None else 0
+        if type(index) is int and 0 <= index < len(candidates):
+            selected.append(candidates[index])
+    if not selected:
         return answer, []
-    quote, record = candidates[index]
     del answer["notice"]
-    answer.update(path="ANSWER", claims=[{"text": quote, "source_ids": [record["id"]]}],
-                  confidence=1)
-    return answer, [record]
+    answer.update(path="ANSWER", confidence=1, claims=[
+        {"text": quote, "source_ids": [record["id"]]} for quote, record in selected
+    ])
+    return answer, [record for _, record in selected]
