@@ -146,7 +146,6 @@ export class ChatPanel {
     const controller = new AbortController()
     this.controller = controller
     this.lastQuestion = question
-    this.result.replaceChildren()
     this.retryRow.hidden = true
     this.setBusy(true)
     this.setStatus(STRINGS.checking) // shown at once, before the network replies
@@ -176,7 +175,7 @@ export class ChatPanel {
         console.warn('[auttar] chat failed:', code)
         this.setStatus(isConnectionProblem(code) ? STRINGS.offline : STRINGS.unverified)
       }
-      this.result.replaceChildren() // never leave partial content behind
+      // collectVerified discards partial responses. Preserve earlier completed turns.
       this.retryRow.hidden = false
     } finally {
       if (this.controller === controller) {
@@ -204,16 +203,22 @@ export class ChatPanel {
 
   /** Builds the whole answer off-screen, then swaps it in at once. */
   private render(question: string, view: AnswerView): void {
+    const turn = el('div', 'turn')
+    const asked = el('div', 'message user-message')
+    asked.setAttribute('role', 'group')
+    asked.setAttribute('aria-label', 'Your message')
+    asked.lang = LANG_TAG[this.getConfig().locale]
+    asked.append(el('p', '', displayQuestion(question)))
+    turn.append(asked)
     const block = document.createElement('div')
-    block.className = 'answer'
+    block.className = 'message assistant-message answer'
+    block.setAttribute('role', 'group')
+    block.setAttribute('aria-label', 'AUttar answer')
     block.lang = LANG_TAG[view.language]
     block.dataset.path = view.path
 
     if (view.fixture) {
-      const asked = el('p', 'asked', STRINGS.asked)
-      asked.append(el('q', '', question))
-      asked.lang = LANG_TAG[this.getConfig().locale]
-      block.append(asked, el('span', 'tag', STRINGS.fixture))
+      block.append(el('span', 'tag', STRINGS.fixture))
     }
     if (view.notice) block.append(el('p', 'notice', view.notice))
 
@@ -256,8 +261,17 @@ export class ChatPanel {
       block.append(section)
     }
 
-    this.result.replaceChildren(block)
+    turn.append(block)
+    this.result.append(turn)
+    this.element.querySelector('.body')!.scrollTop = this.element.querySelector('.body')!.scrollHeight
   }
+}
+
+/** Hide identifiers in the visible question while keeping conversation text legible. */
+export function displayQuestion(question: string): string {
+  return question.normalize('NFKC').replace(/\p{Cf}/gu, '')
+    .replace(/[\w.+-]+@[\w.-]+\.\w+/gu, '[hidden]')
+    .replace(/\p{Nd}(?:[\s,.()+/\-]*\p{Nd})*/gu, '[hidden]')
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = ''): HTMLElementTagNameMap[K] {

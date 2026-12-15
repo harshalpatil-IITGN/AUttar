@@ -12,10 +12,11 @@ export const LOADER_STYLES = `
   font-size: 16px;
   line-height: 1.5;
   color: #1a1a1a;
-  --auttar-accent: #0b5563;
-  --auttar-accent-dark: #073b45;
-  --auttar-focus: #b34700;
-  --auttar-muted: #4a4a4a;
+  --auttar-accent: #59285f;
+  --auttar-accent-dark: #3d1942;
+  --auttar-focus: #b74713;
+  --auttar-orange: #ed6c25;
+  --auttar-muted: #625968;
 }
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -32,7 +33,7 @@ button {
 }
 button:hover { background: var(--auttar-accent-dark); border-color: var(--auttar-accent-dark); }
 button.secondary { background: #ffffff; color: var(--auttar-accent); }
-button.secondary:hover { background: #e8f2f4; }
+button.secondary:hover { background: #f4edf6; }
 button:disabled { cursor: not-allowed; opacity: 0.6; }
 :focus-visible { outline: 3px solid var(--auttar-focus); outline-offset: 2px; }
 
