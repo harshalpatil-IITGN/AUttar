@@ -15,16 +15,17 @@ For each case in `eval/benchmark/dev.jsonl`, `eval/run.py` sends the question to
 - every citation (claims, CLARIFY options, HAND_OFF channel) points to a returned source ID
 - a `CANNOT_FIND` refusal has no claims and no sources
 
-The report shows passed and failed counts by language and category, lists failing case IDs with a reason, and exits nonzero if any case fails.
+The report shows passed and failed counts by language and category, lists failing case IDs with a reason, and exits nonzero if any case fails. A request that cannot reach the API is reported as a failed case.
 
 ## Dataset
 
-- `eval/benchmark/dev.jsonl`: 8 synthetic development cases across `en`, `hi` and `hinglish`, covering all five paths (cited answer, guide, ambiguous, hand-off, refusal).
+- `eval/benchmark/dev.jsonl`: 8 synthetic development cases across `en` (3), `hi` (2) and `hinglish` (3), covering all five paths: cited answer, guide, ambiguous (clarify), hand-off and refusal.
+- All questions and source URLs are synthetic (`au-example.invalid`).
 - The sealed test split is held privately and is not in this repository.
 
 ## How to run
 
-From the repo root, start the mock in one terminal:
+From the repo root, start the mock in one terminal and leave it running:
 
 ```bash
 python -B -m uvicorn backend.app.mock:app --host 127.0.0.1 --port 8001
@@ -37,21 +38,40 @@ python -B -m eval.run --dataset eval/benchmark/dev.jsonl --base-url http://127.0
 python -B -m pytest -q eval/tests
 ```
 
-On Windows, use `.\.venv\Scripts\python.exe` in place of `python`.
+On Windows, use `.\.venv\Scripts\python.exe` in place of `python`, or start the mock with `scripts\mock.ps1`.
 
 ## Sample output (synthetic mock smoke)
 
 ```text
-PASTE YOUR eval.run OUTPUT HERE
+AUttar evaluation · synthetic mock smoke
+Matching a preselected fixture checks the evaluator and API wiring only.
+Real AU answer quality needs independently labelled source passages.
+
+By language:
+  en             passed 3  failed 0
+  hi             passed 2  failed 0
+  hinglish       passed 3  failed 0
+
+By category:
+  ambiguous      passed 2  failed 0
+  escalation     passed 1  failed 0
+  guided         passed 1  failed 0
+  out_of_scope   passed 2  failed 0
+  simple         passed 2  failed 0
+
+Total: 8 passed, 0 failed
 ```
 
 ## Evaluator tests
 
-The tests in `eval/tests/test_run.py` build responses in memory, so they run with the mock stopped. They confirm that the evaluator catches a wrong citation, a missing citation, a refusal that contains claims, and repeated case IDs.
+The tests in `eval/tests/test_run.py` build responses in memory, so they run with the mock stopped. They confirm that the evaluator accepts a valid result and catches a wrong citation, a missing citation, a refusal that contains claims, and repeated case IDs.
 
 ```text
-PASTE YOUR pytest OUTPUT HERE
+......                                                                              [100%]
+6 passed in 0.02s
 ```
+
+The existing backend suite (`backend/tests`) also passes: 99 passed.
 
 ## Still needs real evidence or human review
 
@@ -63,4 +83,4 @@ PASTE YOUR pytest OUTPUT HERE
 - Multi-turn, comparison, multi-page, typo and adversarial categories
 - Human rating for English, Hindi and Hinglish
 - Latency (the mock has no realistic timing)
-- Sample size: these cases are few and written by the team
+- Sample size and bias: these cases are few and written by the team
