@@ -4,6 +4,9 @@
   masked transcript API and push-to-talk widget. AUTTAR_VOICE_MAX_SECONDS controls
   1-30 seconds (default 30). Mock uses labelled synthetic text. Live provider and
   real browser microphone checks remain pending; multilingual answers remain planned.
+  Verification: scripts/check.ps1 passed 158 tests after staging integration;
+  widget typecheck, 18 tests and production build passed. No paid live speech
+  call or real microphone session was run by the agent.
 
 ## Core · Harshal
 
