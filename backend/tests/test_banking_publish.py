@@ -32,3 +32,29 @@ def test_banking_sync_resumes_and_replaces_only_changed_records(tmp_path, monkey
         publish_snapshot.sync_banking_index(store, changed, "example", "key")
         assert writes == []
         assert set(indexed) == {"keep", "change"}
+
+
+def test_console_host_url_and_bare_host_match_same_ready_index(monkeypatch):
+    from scripts import publish_snapshot as publish
+    host = 'synthetic.svc.example.pinecone.io'
+    index = {'host': host, 'status': {'ready': True}, 'schema': {'fields': {
+        'chunk_text': {'embed': {'model': 'multilingual-e5-large'}}}}}
+    monkeypatch.setattr(publish, 'pinecone_request', lambda *args: index)
+    for configured in [host, 'https://' + host + '/']:
+        monkeypatch.setattr(publish, 'dotenv_values', lambda *args, **kwargs: {
+            'PINECONE_API_KEY': 'synthetic-key', 'PINECONE_INDEX_HOST': configured})
+        assert publish.pinecone_settings() == (host, 'synthetic-key')
+
+
+def test_invalid_host_is_rejected_before_sending_key(monkeypatch):
+    import pytest
+    from scripts import publish_snapshot as publish
+    def forbidden(*args):
+        raise AssertionError('Credential must not be sent for an invalid configured host')
+    monkeypatch.setattr(publish, 'pinecone_request', forbidden)
+    for host in ['http://synthetic.pinecone.io', 'https://localhost',
+                 'https://synthetic.pinecone.io/other', 'https://evil.invalid/?synthetic.pinecone.io']:
+        monkeypatch.setattr(publish, 'dotenv_values', lambda *args, **kwargs: {
+            'PINECONE_API_KEY': 'synthetic-key', 'PINECONE_INDEX_HOST': host})
+        with pytest.raises(ValueError):
+            publish.pinecone_settings()

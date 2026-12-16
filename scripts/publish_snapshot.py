@@ -119,7 +119,8 @@ def pinecone_request(host, key, method, path, payload=None):
 
 def pinecone_settings():
     settings = dotenv_values(ROOT / ".env", interpolate=False)
-    host = (settings.get("PINECONE_INDEX_HOST") or "").strip()
+    # The Pinecone console copies an HTTPS URL; accept that or a bare hostname.
+    host = (settings.get("PINECONE_INDEX_HOST") or "").strip().removeprefix("https://").rstrip("/")
     key = (settings.get("PINECONE_API_KEY") or "").strip()
     if (not re.fullmatch(r"[!-~]+", key)
             or not re.fullmatch(r"[a-z0-9-]+(?:\.[a-z0-9-]+)*\.pinecone\.io", host)):
@@ -314,6 +315,7 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("check", help="Validate the local snapshot offline.")
     commands.add_parser("check-s3", help="Verify bucket access without uploading.")
+    commands.add_parser("check-pinecone", help="Verify Pinecone authentication and index configuration without uploading.")
     commands.add_parser("build", help="Build the E5 passage snapshot from the reviewed local snapshot.")
     commands.add_parser("pinecone", help="Upload passages and verify the namespace count.")
     commands.add_parser("search", help="Enter a question and show matching source URLs.")
@@ -322,6 +324,10 @@ def main():
     s3.add_argument("--profile", help="Override AUTTAR_AWS_PROFILE.")
     args = parser.parse_args()
     try:
+        if args.command == "check-pinecone":
+            pinecone_settings()
+            print("Pinecone authentication and index configuration passed.")
+            return
         if args.command == "check-s3":
             settings = dotenv_values(ROOT / ".env", interpolate=False)
             check_s3(settings.get("AUTTAR_S3_BUCKET") or "", settings.get("AUTTAR_AWS_PROFILE"))

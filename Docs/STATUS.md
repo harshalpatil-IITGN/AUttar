@@ -1,5 +1,10 @@
 # AUttar status
 
+- **Built** - Pinecone publishing accepts the HTTPS host URL copied by the console
+  as well as a bare hostname. Live authentication check on 17 December still
+  returns HTTP 401; the configured API key needs correction before publishing.
+  No credentials were printed or changed by the agent.
+
 - **Built** ? Shared popup and full-page AUtter interfaces, supplied AU SVG favicon
   and combined logo/tagline. Full-page sidebar has no stored chat history.
   Fixed voice release discarding audio; added silence, permissions, timeout and
