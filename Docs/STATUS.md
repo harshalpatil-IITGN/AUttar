@@ -1,5 +1,14 @@
 # AUttar status
 
+- **Built** ? Shared popup and full-page AUtter interfaces, supplied AU SVG favicon
+  and combined logo/tagline. Full-page sidebar has no stored chat history.
+  Fixed voice release discarding audio; added silence, permissions, timeout and
+  provider-failure messages. Browser microphone and live speech remain unverified.
+  Both frontends build/typecheck; 22 widget tests include voice lifecycle checks.
+  API port is read from local configuration (AUTTAR_WIDGET_API_PORT=8010).
+  scripts/check.ps1: 158 passed. Desktop layout inspected in headless Chrome;
+  real microphone capture and live provider transcription still need user testing.
+
 - **Built** ? Optional Sarvam Saaras v4 adapter, bounded memory-only WAV input,
   masked transcript API and push-to-talk widget. AUTTAR_VOICE_MAX_SECONDS controls
   1-30 seconds (default 30). Mock uses labelled synthetic text. Live provider and

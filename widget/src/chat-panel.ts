@@ -15,6 +15,7 @@ export interface PanelConfig {
   apiBase: string
   locale: Locale
   mockPath: AnswerPath | null
+  fullPage?: boolean
 }
 
 const STRINGS = {
@@ -63,7 +64,7 @@ const TEMPLATE = `
     <input id="auttar-question" name="question" type="text" maxlength="2000" autocomplete="off"
       aria-describedby="auttar-hint" />
     <p class="hint" id="auttar-hint"></p>
-    <p class="hint">Voice sends audio to Sarvam for transcription. Hold to speak, release to review. Never speak sensitive details.</p>
+
     <div class="actions">
       <button type="submit" class="ask"></button>
       <button type="button" class="voice secondary" aria-label="Hold to speak; release to transcribe">Hold to speak</button>
@@ -97,6 +98,14 @@ export class ChatPanel {
 
     const $ = <T extends Element>(selector: string) => this.element.querySelector<T>(selector)!
     $('h2').textContent = STRINGS.title
+    const logo = document.createElement('img')
+    logo.src = '/brand/autter-logo.svg'
+    logo.alt = 'AUtter ? Your questions. AU answers.'
+    logo.className = 'brand-logo'
+    $('header div').prepend(logo)
+    $('h2').setAttribute('hidden', '')
+    $('.subtitle').setAttribute('hidden', '')
+    if (this.getConfig().fullPage) this.element.classList.add('fullpage')
     $('.subtitle').textContent = STRINGS.subtitle
     const close = $<HTMLButtonElement>('.close')
     close.textContent = STRINGS.close
@@ -125,11 +134,12 @@ export class ChatPanel {
             this.input.value = displayQuestion(text)
             this.setStatus('Review the transcript, then press Ask. Never share OTPs, PINs or account details.')
           }
-        }).finally(() => { recording = false; voiceButton.setAttribute('aria-pressed', 'false'); this.askButton.disabled = false })
+        }).finally(() => { recording = false; voiceButton.setAttribute('aria-pressed', 'false'); this.askButton.disabled = this.controller !== null })
     }
     voiceButton.addEventListener('pointerdown', event => { voiceButton.setPointerCapture(event.pointerId); beginVoice() })
     voiceButton.addEventListener('pointerup', () => this.voice.stop())
     voiceButton.addEventListener('pointercancel', () => this.voice.cancel())
+    voiceButton.addEventListener('lostpointercapture', () => this.voice.stop())
     voiceButton.addEventListener('keydown', event => { if ((event.key === ' ' || event.key === 'Enter') && !event.repeat) { event.preventDefault(); beginVoice() } })
     voiceButton.addEventListener('keyup', event => { if (event.key === ' ' || event.key === 'Enter') { event.preventDefault(); this.voice.stop() } })
     const retry = $<HTMLButtonElement>('.retry')
@@ -150,6 +160,14 @@ export class ChatPanel {
     })
   }
 
+  reset(): void {
+    this.cancel()
+    this.result.replaceChildren()
+    this.input.value = ''
+    this.lastQuestion = ''
+    this.setStatus('What would you like to know?')
+  }
+
   focusInput(): void {
     this.input.focus()
   }
@@ -168,6 +186,7 @@ export class ChatPanel {
       return
     }
 
+    this.voice.cancel()
     this.controller?.abort() // a new question replaces any older one
     const controller = new AbortController()
     this.controller = controller

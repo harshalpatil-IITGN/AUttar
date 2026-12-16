@@ -166,3 +166,22 @@ Verify http://127.0.0.1:8010/v1/speech/config reports enabled=true and
 max_seconds=30; this does not verify the API key or available credits. A real
 spoken test is needed for that. Speech recognition does not enable the pending
 Hindi/Hinglish answer generation work automatically.
+
+
+## Full-page chat and popup
+
+Set `AUTTAR_WIDGET_API_PORT=8010` in the root local `.env` (already added).
+Restart Vite after changing the value. Only this public port is read by Vite;
+API keys stay on the backend. Start the backend with
+`powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\dev.ps1 -Ollama -Port 8010`.
+
+Popup: `cd widget` then `npm.cmd run dev -- --mode local-api` (port 5173).
+Full page: `cd frontend` then `npm.cmd run dev -- --mode local-api` (port 5174).
+Both commands start from the repository root. The frontend reuses the widget's
+installed build tools; on a fresh checkout run `npm.cmd ci` inside widget first.
+The former frontend/app.py remains legacy and is not the new entry point.
+
+Voice: hold to speak, wait for Recording, speak, then release. On the first
+permission prompt, grant access and hold again. Review the resulting transcript
+before Ask. No speech is sent when capture is cancelled or silence is detected.
+No previous sessions are stored or displayed; New chat clears the current view.

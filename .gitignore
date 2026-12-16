@@ -35,7 +35,13 @@ data/
 /backend/main.py
 /backend/requirements.txt
 /backend/supabase_table_init.sql
-/frontend/
+/frontend/*
+!/frontend/index.html
+!/frontend/package.json
+!/frontend/tsconfig.json
+!/frontend/vite.config.ts
+!/frontend/src/
+!/frontend/public/
 /frontend-next/
 /auttar-codex-kit/
 scratch/

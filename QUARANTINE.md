@@ -7,7 +7,7 @@ The copied material stays in place for reference. Root ignore rules keep it out 
 | `backend/main.py`, `backend/ingestion.py`, `backend/database.py`, `backend/requirements.txt` | Mixed legacy modules with useful patterns and Taxbot startup/provider wiring. |
 | `backend/backfill_documents.py`, `backend/supabase_table_init.sql` | Legacy tax catalogue and identity schema. |
 | `backend/bm25_*.json`, `backend/data/`, `backend/*.db*`, `backend/output.txt` | Corpus, trained artifacts, optional user data and runtime output. |
-| `frontend/`, `frontend-next/` | Legacy UI and admin reference. Port the reviewed React admin components separately. |
+| `frontend/app.py`, `frontend/requirements.txt`, `frontend-next/` | Legacy UI reference. New frontend/src, index and configuration are the AUtter full-page app. |
 | `scratch/`, `diff.txt` | Legacy snapshots and patch that may contain credentials. |
 | `venv/`, `frontend-next/node_modules/`, `frontend-next/.next/` | Copied environments and generated artifacts. |
 | `auttar-codex-kit/` | Duplicate of the canonical AUttar starter files. |

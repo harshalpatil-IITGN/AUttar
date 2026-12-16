@@ -1,69 +1,22 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>AUttar widget demo (fixture API)</title>
-    <style>
-      /* Demo page layout. */
-      body { max-width: 46rem; margin: 2rem; padding: 0 1rem 8rem; }
-      fieldset { margin: 1rem 0; padding: 0.75rem 1rem; }
-      .case { display: block; margin: 0.375rem 0; }
-      code { background: #f1f1f1; padding: 0 0.25rem; }
-    </style>
-    <style>
-      /* Deliberately hostile host-page CSS. None of it should change the widget,
-         because the widget's markup and styles live in a Shadow DOM. */
-      body { font-family: Georgia, "Times New Roman", serif; line-height: 1.9; color: #3b1f1f; }
-      button { text-transform: uppercase; letter-spacing: 0.2em; border-radius: 0; }
-      a { color: #c71585 !important; }
-      p, li { letter-spacing: 0.04em; }
-      input { border: 4px dashed #c71585; }
-      .panel, .launcher, .claims { display: none !important; }
-    </style>
-  </head>
-  <body>
-    <main>
-      <h1>AUttar widget demo</h1>
-      <p id="demo-description">
-        This page runs the <code>&lt;auttar-assistant&gt;</code> Web Component against the local fixture API
-        (<code>127.0.0.1:8001</code>, reached through the Vite proxy). All content is synthetic fixture data.
-      </p>
-
-      <fieldset id="fixture-controls">
-        <legend>Fixture case to send with the next question</legend>
-        <label class="case">
-          <input type="radio" name="fixture-case" value="ANSWER" checked />
-          Cited answer (<code>X-AUttar-Mock-Path: ANSWER</code>)
-        </label>
-        <label class="case">
-          <input type="radio" name="fixture-case" value="CANNOT_FIND" />
-          Refusal: not on the website (<code>X-AUttar-Mock-Path: CANNOT_FIND</code>)
-        </label>
-      </fieldset>
-
-      <p id="locale-controls">
-        <label for="demo-locale">Reply language</label>
-        <select id="demo-locale">
-          <option value="en" selected>English</option>
-          <option value="hi">हिन्दी (Hindi)</option>
-          <option value="hinglish">Hinglish</option>
-        </select>
-      </p>
-
-      <p>
-        <button type="button" id="demo-open">Open the assistant</button>
-        or use the <strong>Ask AUttar</strong> button at the bottom right of the page.
-      </p>
-
-      <p>
-        The page also loads deliberately hostile CSS (serif fonts, pink links, hidden
-        <code>.panel</code> class) to show that host styles can't reach inside the widget.
-      </p>
-    </main>
-
-    <auttar-assistant data-mock-path="ANSWER" data-locale="en"></auttar-assistant>
-
-    <script type="module" src="/src/main.ts"></script>
-  </body>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AUtter | Your questions. AU answers.</title>
+<link rel="icon" type="image/svg+xml" sizes="any" href="/brand/favicon.svg">
+<style>body{margin:0;background:#faf7fb;color:#59285f;font-family:system-ui,sans-serif}main{max-width:700px;margin:12vh auto;padding:32px}main img{width:320px;max-width:100%}h1{font-size:36px}p{line-height:1.8}button{background:#59285f;color:white;border:0;padding:14px 24px;border-radius:12px;cursor:pointer}</style>
+</head>
+<body>
+<main>
+<img src="/brand/autter-logo.svg" alt="AUtter - Your questions. AU answers.">
+<h1>A little clarity. A lot of possibilities.</h1>
+<p>Explore AU banking with answers linked to their source.</p>
+<button id="demo-open">Start a conversation &#8599;</button>
+</main>
+<auttar-assistant data-locale="en">
+</auttar-assistant>
+<script type="module" src="/src/main.ts">
+</script>
+</body>
 </html>

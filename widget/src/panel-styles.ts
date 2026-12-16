@@ -29,6 +29,9 @@ export const PANEL_STYLES = `
   color: #ffffff;
 }
 .panel header div { flex: 1; }
+.brand-logo { width: 180px; height: 64px; object-fit: contain; border-radius:8px; }
+.voice {touch-action:none;user-select:none;}
+.voice[aria-pressed="true"] {background:#ed6c25;color:white;}
 .panel h2 { margin: 0; font-size: 1.125rem; }
 .panel header p { margin: 0.125rem 0 0; font-size: 0.875rem; }
 .panel header button { background: transparent; border-color: #ffffff; padding: 0.25rem 0.75rem; min-height: 36px; }

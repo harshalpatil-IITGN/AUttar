@@ -21,17 +21,36 @@ export class VoiceInput {
       if (context && context.state !== 'closed') void context.close()
     }
     this.cancelCurrent = () => { abort.abort(); finish?.(); cleanup(); blocks.length = 0 }
+    let timedOut = false
+    const deadline = setTimeout(() => { timedOut = true; abort.abort(); finish?.(); cleanup() }, 90000)
+    const untilAborted = <T>(promise: Promise<T>): Promise<T> => new Promise((resolve, reject) => {
+      const cancelled = () => reject(new DOMException('cancelled', 'AbortError'))
+      if (abort.signal.aborted) { cancelled(); return }
+      abort.signal.addEventListener('abort', cancelled, { once: true })
+      promise.then(resolve, reject).finally(() => abort.signal.removeEventListener('abort', cancelled))
+    })
+    status('Preparing microphone. Allow access if prompted, then hold to speak.')
     try {
-      const response = await fetch(`${base}/v1/speech/config`, { signal: abort.signal })
-      if (!response.ok) throw new Error()
-      const config = await response.json()
-      if (!config.enabled || !Number.isInteger(config.max_seconds) || config.max_seconds < 1 || config.max_seconds > 30) throw new Error()
-      if (abort.signal.aborted || this.released) return null
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true })
-      if (abort.signal.aborted || this.released) return null
+      if (!navigator.mediaDevices?.getUserMedia) throw new Error('unsupported')
+      // Create/resume inside the user's gesture, before any network await.
       context = new AudioContext()
-      await context.resume()
-      if (abort.signal.aborted || this.released) return null
+      const resumed = context.resume()
+      void resumed.catch(() => {})
+      const response = await fetch(`${base}/v1/speech/config`, { signal: abort.signal })
+      if (!response.ok) throw new Error('config')
+      const config = await response.json()
+      if (!config.enabled) throw new Error('disabled')
+      if (!Number.isInteger(config.max_seconds) || config.max_seconds < 1 || config.max_seconds > 30) throw new Error('config')
+      if (abort.signal.aborted) return null
+      if (this.released) { status('Microphone ready. Hold the button again and speak after Recording appears.'); return null }
+      const media = navigator.mediaDevices.getUserMedia({ audio: true })
+      void media.then(value => { if (abort.signal.aborted) value.getTracks().forEach(track => track.stop()) }, () => {})
+      stream = await untilAborted(media)
+      if (abort.signal.aborted) return null
+      if (this.released) { status('Microphone ready. Hold the button again and speak after Recording appears.'); return null }
+      await untilAborted(resumed)
+      if (abort.signal.aborted) return null
+      if (this.released) { status('Hold again and speak after Recording appears.'); return null }
       source = context.createMediaStreamSource(stream)
       processor = context.createScriptProcessor(4096, 1, 1)
       let count = 0
@@ -43,15 +62,17 @@ export class VoiceInput {
         if (count >= max) finish?.()
       }
       source.connect(processor); processor.connect(context.destination)
-      status(`Recording (up to ${config.max_seconds}s). Release to transcribe. Audio is sent to Sarvam.`)
+      status(`Recording (up to ${config.max_seconds}s). Release to transcribe. `)
       await new Promise<void>(resolve => { finish = resolve; this.stopRecording = resolve; timer = setTimeout(resolve, config.max_seconds * 1000) })
       const rate = context.sampleRate
       cleanup()
-      if (abort.signal.aborted || this.released) return null
+      if (abort.signal.aborted) return null
+      if (count < rate * 0.3) throw new Error('short')
       const samples = new Float32Array(count)
       let offset = 0
       for (const block of blocks) { samples.set(block, offset); offset += block.length }
       blocks.length = 0
+      if (!samples.some(value => Math.abs(value) > 0.002)) throw new Error('silence')
       const frames = Math.min(config.max_seconds * 16000, Math.floor(count * 16000 / rate))
       const wav = new ArrayBuffer(44 + frames * 2)
       const view = new DataView(wav)
@@ -71,14 +92,33 @@ export class VoiceInput {
       const result = await fetch(`${base}/v1/speech/transcriptions?output_mode=${mode}`, {
         method: 'POST', headers: { 'Content-Type': 'audio/wav' }, body: wav, signal: abort.signal,
       })
-      if (!result.ok) throw new Error()
+      if (!result.ok) throw new Error(`http_${result.status}`)
       const data = await result.json()
       if (typeof data.text !== 'string') throw new Error()
+      if (!data.text.trim()) throw new Error('silence')
       return data.text
-    } catch {
-      if (!abort.signal.aborted) status('Voice input unavailable. Check microphone permission, API configuration or credits.')
+    } catch (error) {
+      const code = error instanceof Error ? error.message : ''
+      const name = error instanceof Error ? error.name : ''
+      const message = name === 'NotAllowedError' ? 'Microphone access was denied. Allow it in browser settings and try again.'
+        : name === 'NotFoundError' ? 'No microphone found. Connect one and try again.'
+        : name === 'NotReadableError' ? 'Microphone is busy or unavailable. Close other recording apps and try again.'
+        : code === 'disabled' ? 'Voice input is not configured. You can still type your question.'
+        : code === 'silence' ? 'No speech was detected. Check your microphone and try again.'
+        : code === 'short' ? 'Recording was too short. Hold the button while speaking.'
+        : code === 'http_429' ? 'Too many voice requests. Wait a minute and try again.'
+        : code === 'http_503' ? 'Transcription is unavailable. Check server credentials and available credits.'
+        : code === 'http_413' ? 'Recording exceeded the allowed limit. Please try a shorter question.'
+        : code === 'http_400' ? 'The recording could not be read. Please record again.'
+        : code === 'unsupported' ? 'Voice needs a supported browser on localhost or HTTPS.'
+        : 'Could not transcribe this recording. Check your connection and try again.'
+      if (!abort.signal.aborted) status(message)
       return null
-    } finally { cleanup(); blocks.length = 0; this.cancelCurrent = null; this.stopRecording = null }
+    } finally {
+      clearTimeout(deadline)
+      if (timedOut) status('Voice input timed out. Please try again.')
+      cleanup(); blocks.length = 0; this.cancelCurrent = null; this.stopRecording = null
+    }
   }
 
   private released = false
