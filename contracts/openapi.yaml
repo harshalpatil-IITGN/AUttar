@@ -6,6 +6,52 @@ info:
 servers:
 - url: http://127.0.0.1:8001
 paths:
+  /v1/speech/config:
+    get:
+      summary: Read optional voice input configuration
+      responses:
+        '200':
+          description: Public speech settings, never credentials
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [enabled, max_seconds, fixture]
+                additionalProperties: false
+                properties:
+                  enabled: {type: boolean}
+                  max_seconds: {type: integer, minimum: 1, maximum: 30}
+                  fixture: {type: boolean}
+  /v1/speech/transcriptions:
+    post:
+      summary: Transcribe transient audio and return only masked text
+      description: Mono 16 kHz PCM16 WAV, at most configured 1-30 seconds. No audio persistence. Mock returns labelled synthetic text. Ten attempts/minute and two concurrent uploads per process.
+      parameters:
+      - name: output_mode
+        in: query
+        schema: {type: string, enum: [transcribe, translit, codemix], default: transcribe}
+      requestBody:
+        required: true
+        content:
+          audio/wav:
+            schema: {type: string, format: binary}
+      responses:
+        '200':
+          description: Masked transcript for review before sending to chat
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [text, sensitive]
+                properties:
+                  text: {type: string}
+                  sensitive: {type: boolean}
+        '400': {description: invalid_audio}
+        '413': {description: too_large}
+        '429': {description: rate_limited}
+        '503': {description: speech_unavailable}
+        '502': {description: speech_failed}
   /v1/health:
     get:
       summary: Read API health

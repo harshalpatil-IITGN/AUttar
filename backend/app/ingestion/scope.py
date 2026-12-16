@@ -72,9 +72,11 @@ class Classification:
 
 
 class Scope:
-    def __init__(self, config: dict):
-        self.include = tuple(re.compile(pattern, re.I) for pattern in config["include"])
-        self.exclude = tuple(re.compile(pattern, re.I) for pattern in config["exclude"])
+    def __init__(self, config: dict, *, all_banking=False):
+        include = config["include"] + (config.get("banking_include", []) if all_banking else [])
+        self.include = tuple(re.compile(pattern, re.I) for pattern in include)
+        exclude = config["exclude"] + (config.get("banking_exclude", []) if all_banking else [])
+        self.exclude = tuple(re.compile(pattern, re.I) for pattern in exclude)
         self.tiers = {int(tier): tuple(re.compile(pattern, re.I) for pattern in patterns)
                       for tier, patterns in config["tiers"].items()}
         self.page_limit = int(config["page_limit"])
@@ -84,8 +86,8 @@ class Scope:
             raise ValueError("Crawl scope needs positive limits and tier 1 and 2 mappings")
 
     @classmethod
-    def load(cls, path: Path):
-        return cls(yaml.safe_load(path.read_text(encoding="utf-8")))
+    def load(cls, path: Path, *, all_banking=False):
+        return cls(yaml.safe_load(path.read_text(encoding="utf-8")), all_banking=all_banking)
 
     def classify(self, url: str, *, blog=False) -> Classification:
         path = unquote(urlsplit(url).path).casefold()

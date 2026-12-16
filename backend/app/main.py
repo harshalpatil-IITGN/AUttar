@@ -23,6 +23,8 @@ def create_app(snapshot: LiveSnapshot | None = None, *, choose=None) -> FastAPI:
         if client is not None:
             choose = client.choose_excerpt
     app = FastAPI(title="AUttar local citation smoke", openapi_url=None, docs_url=None, redoc_url=None)
+    from .speech import install_speech
+    install_speech(app)
 
     @app.exception_handler(RequestValidationError)
     async def invalid_request(_: Request, __: RequestValidationError):

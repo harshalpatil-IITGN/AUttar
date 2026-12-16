@@ -1,11 +1,16 @@
 """Operator entry points for AUttar crawl inventory, ingestion and reporting."""
 
 import argparse
+from http.client import HTTPException
 import json
 import os
 from pathlib import Path
 import sys
+import sqlite3
+from subprocess import CalledProcessError
 from zipfile import BadZipFile
+
+from dotenv import dotenv_values
 
 from backend.app.adapters.storage.sqlite_crawl import CrawlStore
 
@@ -15,6 +20,15 @@ from .scope import Scope, URLPolicy
 from .sitemap import discover
 
 ROOT = Path(__file__).resolve().parents[3]
+
+
+def crawl_contact():
+    """Read only the crawler contact from .env; shell values take precedence."""
+    configured = os.getenv("AUTTAR_CRAWL_CONTACT")
+    if configured is not None:
+        return configured.strip()
+    values = dotenv_values(ROOT / ".env", interpolate=False)
+    return (values.get("AUTTAR_CRAWL_CONTACT") or "").strip()
 
 
 def positive(value):
@@ -27,10 +41,19 @@ def positive(value):
 def parser():
     cli = argparse.ArgumentParser(description=__doc__)
     commands = cli.add_subparsers(dest="command", required=True)
-    commands.add_parser("discover", help="Inventory robots.txt and sitemap entries")
-    live = commands.add_parser("run", help="Crawl the selected inventory entries")
-    live.add_argument("--limit", type=positive, default=150)
-    live.add_argument("--scope", default="/", help="Select a URL path prefix")
+    inventory = commands.add_parser("discover", help="Inventory robots.txt and sitemap entries")
+    inventory.add_argument("--all-banking", action="store_true")
+    for command, help_text in (
+        ("plan", "Count eligible sitemap entries without fetching"),
+        ("run", "Crawl the selected inventory entries into SQLite"),
+        ("pipeline", "Discover, crawl into SQLite, then publish the full banking snapshot"),
+    ):
+        live = commands.add_parser(command, help=help_text)
+        live.add_argument("--limit", type=positive)
+        live.add_argument("--scope", default="/", help="Select a URL path prefix")
+        if command != "pipeline":
+            live.add_argument("--all-banking", action="store_true")
+    commands.add_parser("publish", help="Publish existing SQLite chunks to Pinecone and S3")
     commands.add_parser("ingest-local", help="Ingest snapshots listed in data/manual_html/manifest.csv")
     report = commands.add_parser("report", help="Show a local run report")
     report.add_argument("--run-id", type=positive)
@@ -40,7 +63,7 @@ def parser():
 def main(argv=None):
     cli = parser()
     args = cli.parse_args(argv)
-    if args.command == "run" and (not args.scope.startswith("/") or any(c in args.scope for c in "?#")):
+    if hasattr(args, "scope") and (not args.scope.startswith("/") or any(c in args.scope for c in "?#")):
         cli.error("--scope must be a URL path prefix such as /")
     try:
         data = ROOT / "data"
@@ -54,26 +77,40 @@ def main(argv=None):
         if args.command == "report" and not database.is_file():
             print("No crawl run found.")
             return 1
-        if args.command in {"discover", "run", "ingest-local"}:
+        all_banking = getattr(args, "all_banking", False) or args.command in {"pipeline", "publish"}
+        if args.command != "report":
             policy = URLPolicy.from_env()
-            scope = Scope.load(ROOT / "config" / "crawl_scope.yaml")
-        if args.command in {"discover", "run"}:
-            fetcher = Fetcher(policy, os.getenv("AUTTAR_CRAWL_CONTACT", "").strip())
-        if args.command == "discover":
+            scope = Scope.load(ROOT / "config" / "crawl_scope.yaml", all_banking=all_banking)
+        if args.command in {"discover", "run", "pipeline"}:
+            fetcher = Fetcher(policy, crawl_contact())
+        if args.command in {"discover", "pipeline"}:
             counts, rejected = discover(fetcher, scope, inventory)
             print(f"Inventory wrote {sum(counts.values())} URLs to data/inventory/sitemap_urls.csv")
             for prefix, count in counts.most_common():
                 print(f"{prefix}\t{count}")
             print(f"Unsafe or unapproved URLs skipped: {rejected}")
-            return 0
-        if args.command == "run" and not inventory.exists():
+            if args.command == "discover":
+                return 0
+        if args.command in {"plan", "run"} and not inventory.exists():
             raise ValueError("Run discover first to create data/inventory/sitemap_urls.csv")
+        if args.command == "plan":
+            count = sum(1 for _ in inventory_urls(inventory, policy, scope, args.scope, args.limit))
+            print(f"{count} eligible sitemap URLs. Links, robots decisions and retries are evaluated during crawl.")
+            return 0
+        if args.command == "publish":
+            return publish(database, policy, scope)
         if args.command == "ingest-local" and not (manual / "manifest.csv").is_file():
             raise ValueError("Create data/manual_html/manifest.csv with url,file columns")
         with CrawlStore(database) as store:
-            if args.command == "run":
-                selected = inventory_urls(inventory, policy, scope, args.scope, args.limit)
-                report = store.report(crawl(store, fetcher, scope, selected))
+            if args.command in {"run", "pipeline"}:
+                limit = args.limit if all_banking else min(args.limit or 150, scope.page_limit)
+                selected = list(inventory_urls(inventory, policy, scope, args.scope, limit))
+                if not selected:
+                    raise ValueError("No eligible sitemap URLs matched the requested scope.")
+                print(f"Starting crawl with {len(selected)} sitemap URLs.", flush=True)
+                report = store.report(crawl(store, fetcher, scope, selected, follow_links=all_banking,
+                                            path_prefix=args.scope, limit=limit,
+                                            progress=crawl_progress))
             elif args.command == "ingest-local":
                 report = store.report(ingest_local(store, policy, scope, manual))
             else:
@@ -85,9 +122,9 @@ def main(argv=None):
             if report["run_status"] == "blocked_by_site":
                 print(BLOCKED_MESSAGE, file=sys.stderr)
                 return 2
-        return 0
+        return publish(database, policy, scope) if args.command == "pipeline" else 0
     except FetchError as error:
-        if args.command == "discover" and error.status == "blocked_by_site":
+        if args.command in {"discover", "pipeline"} and error.status == "blocked_by_site":
             with CrawlStore(database) as store:
                 run_id = store.start("discovery")
                 store.record(run_id, error.url or policy.base_url, error.status, detail=str(error))
@@ -95,9 +132,22 @@ def main(argv=None):
                 print(f"Discovery stopped. Local run ID: {run_id}", file=sys.stderr)
         print(str(error), file=sys.stderr)
         return 2 if error.status == "blocked_by_site" else 1
-    except (ValueError, OSError, BadZipFile) as error:
+    except (ValueError, OSError, RuntimeError, HTTPException, sqlite3.Error, CalledProcessError, BadZipFile) as error:
         print(f"Crawl command failed: {error}", file=sys.stderr)
         return 1
+
+
+def publish(database, policy, scope):
+    from scripts.publish_snapshot import publish_database
+
+    if not database.is_file():
+        raise ValueError("Run a crawl or ingest-local before publishing.")
+    publish_database(database, policy, scope)
+    return 0
+
+
+def crawl_progress(processed, pending):
+    print(f"Crawl processed {processed} URLs, {pending} queued.", flush=True)
 
 
 if __name__ == "__main__":

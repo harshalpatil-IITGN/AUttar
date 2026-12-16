@@ -76,6 +76,8 @@ def crawl_run(run_id, scope, state, started_at=None, finished_at=None, failure_c
 
 def create_app():
     app = FastAPI(title="AUttar fixture API", openapi_url=None, docs_url=None, redoc_url=None)
+    from .speech import install_speech
+    install_speech(app, fixture=True, settings={})
     public = APIRouter(prefix="/v1")
     admin = APIRouter(prefix="/v1/admin", dependencies=[Depends(require_admin)])
     versions = {item["id"]: item for item in snapshots()}

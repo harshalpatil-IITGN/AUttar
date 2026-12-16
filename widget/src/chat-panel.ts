@@ -8,6 +8,7 @@
 
 import { ChatError, collectVerified, sourceHref, streamChat, toView, type AnswerView } from './chat-client'
 import { PANEL_STYLES } from './panel-styles'
+import { VoiceInput } from './voice'
 import type { AnswerPath, Locale } from './types'
 
 export interface PanelConfig {
@@ -62,8 +63,10 @@ const TEMPLATE = `
     <input id="auttar-question" name="question" type="text" maxlength="2000" autocomplete="off"
       aria-describedby="auttar-hint" />
     <p class="hint" id="auttar-hint"></p>
+    <p class="hint">Voice sends audio to Sarvam for transcription. Hold to speak, release to review. Never speak sensitive details.</p>
     <div class="actions">
       <button type="submit" class="ask"></button>
+      <button type="button" class="voice secondary" aria-label="Hold to speak; release to transcribe">Hold to speak</button>
       <button type="button" class="cancel secondary" hidden></button>
     </div>
   </form>
@@ -79,6 +82,7 @@ export class ChatPanel {
   private readonly cancelButton: HTMLButtonElement
   private controller: AbortController | null = null
   private lastQuestion = ''
+  private readonly voice = new VoiceInput()
 
   constructor(
     private readonly getConfig: () => PanelConfig,
@@ -107,6 +111,27 @@ export class ChatPanel {
     this.askButton.textContent = STRINGS.ask
     this.cancelButton = $('.cancel')
     this.cancelButton.textContent = STRINGS.cancel
+    const voiceButton = $<HTMLButtonElement>('.voice')
+    let recording = false
+    const beginVoice = () => {
+      if (recording || this.controller) return
+      recording = true
+      voiceButton.setAttribute('aria-pressed', 'true')
+      this.askButton.disabled = true
+      const config = this.getConfig()
+      void this.voice.record(config.apiBase, config.locale === 'hinglish' ? 'translit' : 'transcribe', text => this.setStatus(text))
+        .then(text => {
+          if (text !== null) {
+            this.input.value = displayQuestion(text)
+            this.setStatus('Review the transcript, then press Ask. Never share OTPs, PINs or account details.')
+          }
+        }).finally(() => { recording = false; voiceButton.setAttribute('aria-pressed', 'false'); this.askButton.disabled = false })
+    }
+    voiceButton.addEventListener('pointerdown', event => { voiceButton.setPointerCapture(event.pointerId); beginVoice() })
+    voiceButton.addEventListener('pointerup', () => this.voice.stop())
+    voiceButton.addEventListener('pointercancel', () => this.voice.cancel())
+    voiceButton.addEventListener('keydown', event => { if ((event.key === ' ' || event.key === 'Enter') && !event.repeat) { event.preventDefault(); beginVoice() } })
+    voiceButton.addEventListener('keyup', event => { if (event.key === ' ' || event.key === 'Enter') { event.preventDefault(); this.voice.stop() } })
     const retry = $<HTMLButtonElement>('.retry')
     retry.textContent = STRINGS.retry
 
@@ -131,6 +156,7 @@ export class ChatPanel {
 
   /** Stops the request in flight, if any. Partial content is discarded. */
   cancel(): void {
+    this.voice.cancel()
     this.controller?.abort()
   }
 

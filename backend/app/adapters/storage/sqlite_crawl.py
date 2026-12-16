@@ -32,6 +32,18 @@ CREATE TABLE IF NOT EXISTS chunks (
 CREATE TABLE IF NOT EXISTS crawl_tombstones (
     url TEXT PRIMARY KEY, retired_at TEXT NOT NULL, reason TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS crawl_page_links (
+    url TEXT PRIMARY KEY, links TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS snapshot_publications (
+    snapshot_id TEXT NOT NULL, index_host TEXT NOT NULL,
+    indexed_at TEXT NOT NULL, s3_uri TEXT NOT NULL, record_count INTEGER NOT NULL,
+    PRIMARY KEY (snapshot_id, index_host)
+);
+CREATE TABLE IF NOT EXISTS pinecone_documents (
+    index_host TEXT NOT NULL, chunk_id TEXT NOT NULL, record_hash TEXT NOT NULL,
+    PRIMARY KEY (index_host, chunk_id)
+);
 CREATE INDEX IF NOT EXISTS ix_crawl_items_run ON crawl_items(run_id);
 """
 
@@ -96,11 +108,23 @@ class CrawlStore:
     def chunks(self):
         return [json.loads(row[0]) for row in self.db.execute("SELECT payload FROM chunks ORDER BY id")]
 
+    def page_links(self, url):
+        row = self.db.execute("SELECT links FROM crawl_page_links WHERE url=?", (url,)).fetchone()
+        return json.loads(row[0]) if row else None
+
+    def save_page_links(self, url, links):
+        with self.db:
+            self.db.execute(
+                "INSERT INTO crawl_page_links VALUES (?, ?) ON CONFLICT(url) DO UPDATE SET links=excluded.links",
+                (url, json.dumps(links)),
+            )
+
     def _retire(self, canonical: str, reason: str):
         prefix = chunk_prefix(canonical)
         self.db.execute("DELETE FROM chunks WHERE substr(id, 1, ?) = ?", (len(prefix), prefix))
         self.db.execute("DELETE FROM crawl_pages WHERE url=?", (canonical,))
         self.db.execute("DELETE FROM crawl_resources WHERE canonical_url=?", (canonical,))
+        self.db.execute("DELETE FROM crawl_page_links WHERE url=?", (canonical,))
         self.db.execute("INSERT OR REPLACE INTO crawl_tombstones VALUES (?,?,?)",
                         (canonical, now(), reason))
 

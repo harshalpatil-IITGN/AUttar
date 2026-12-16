@@ -71,6 +71,27 @@ def run_urls(store, fetcher, scope, *urls):
     return store.report(crawl(store, fetcher, scope, ((url, False) for url in urls)))
 
 
+def test_banking_crawl_follows_safe_links_after_conditional_refresh(tmp_path):
+    scope = Scope.load(CONFIG, all_banking=True)
+    scope.short_words = 3
+    root = BASE + "/business-banking"
+    linked = root + "/trade-services"
+    bad = root + "/reset-password"
+    routes = {
+        root: [reply(html(extra=f'<a href="{linked}">Trade</a><a href="{bad}">Login</a>'), etag='"a"'),
+               Response(304, {}, b"")],
+        linked: reply(html("Different verified synthetic content for business trade services",
+                           extra=f'<a href="{root}">Back</a>')),
+    }
+    fetcher, transport = fake_fetcher(routes)
+    with CrawlStore(tmp_path / "auttar.db") as store:
+        for _ in range(2):
+            report = store.report(crawl(store, fetcher, scope, [(root, False)], follow_links=True))
+            assert report["total"] == 2
+    assert [url for url, _, _ in transport.requests] == [BASE + "/robots.txt", root, linked, root, linked]
+    assert transport.requests[3][1]["If-None-Match"] == '"a"'
+
+
 def test_sitemap_only_discovers_metadata_and_excludes_blog(tmp_path, scope):
     index = (
         f"<sitemapindex><sitemap><loc>{BASE}/savings-sitemap.xml</loc></sitemap>"

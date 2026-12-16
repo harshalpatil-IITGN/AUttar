@@ -78,3 +78,91 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\dev.ps1 -Ollam
 For a matching topic, the API can show one checked excerpt per source page with its own citation. When
 more than three indexed pages match, it shows a neutral cited page list. Page-list selection and
 conversation context are pending. Review the selected pages for relevance before expanding the snapshot.
+
+### Publish and search the Pinecone E5 snapshot
+
+Create a Pinecone document index named `auttar-multilingual-e5-large-1024d`.
+Add a string field named `chunk_text` with **Dense embedding** set to
+`multilingual-e5-large`. Fill in the bare index host and API key in `.env`.
+Set `AUTTAR_S3_BUCKET` to the private, versioned bucket in Mumbai and
+`AUTTAR_AWS_PROFILE` to your authenticated AWS CLI v2 profile.
+
+Run these commands from the repository root in PowerShell.
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\publish-snapshot.ps1 build
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\publish-snapshot.ps1 check
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\publish-snapshot.ps1 pinecone
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\publish-snapshot.ps1 search
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\publish-snapshot.ps1 s3
+```
+
+The build copies the reviewed public AU passages from the local Ollama snapshot
+into `data/gate3/pinecone_e5_snapshot.json`. Pinecone embeds the passages at upload
+and the questions at search time. Search prints source URLs and scores for a
+question entered at the prompt. The S3 command archives the passage snapshot
+under `snapshots/<snapshot-id>/` and verifies the downloaded file by SHA-256.
+Multilingual widget answers are pending.
+See the [Pinecone model guide](https://docs.pinecone.io/models/multilingual-e5-large).
+
+### Crawl public banking pages and publish the corpus
+
+Set the identifying crawl contact in PowerShell before running discovery or the
+live crawl. Use the AWS CLI profile and Pinecone settings from the preceding section.
+
+```powershell
+$env:AUTTAR_CRAWL_CONTACT = 'your-approved-contact@example.com'
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\publish-snapshot.ps1 check-s3
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\crawl.ps1 pipeline
+```
+
+The pipeline refreshes the sitemap, crawls the public banking scope in
+`config/crawl_scope.yaml`, and publishes the SQLite corpus. It follows eligible links
+from HTML pages, including eligible PDFs. It honours robots.txt, sends at most one
+request per second, and stops before publication if the site blocks the crawl.
+JavaScript rendering and OCR are outside this crawler.
+
+For separate stages, run the following in order. Discovery writes the sitemap
+inventory. The plan reads that file locally. The run fetches pages and writes
+canonical records, links, chunks, and crawl outcomes to `data/auttar.db`.
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\crawl.ps1 discover -AllBanking
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\crawl.ps1 plan -AllBanking
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\crawl.ps1 run -AllBanking
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\crawl.ps1 publish
+```
+
+`publish` works from the existing SQLite database without crawling again. It
+archives one object per snapshot ID to S3 and downloads it to verify the hash.
+It then syncs one Pinecone namespace named `banking`. Stable chunk IDs allow
+updates in place, and SQLite tracks sent content hashes so unchanged passages
+skip embedding. The publisher removes retired IDs and records the verified
+Pinecone count and S3 location in the publishing workflow. Run one publisher
+at a time for the banking namespace. Use `crawl.ps1 report` to inspect crawl outcomes.
+
+
+## Optional Sarvam voice input
+
+Local `.env`: set `SARVAM_API_KEY` privately, `AUTTAR_SPEECH_PROVIDER=sarvam`,
+`AUTTAR_SARVAM_MODEL=saaras:v4` and `AUTTAR_VOICE_MAX_SECONDS=30`.
+Restart the API after changes. The maximum accepts integers 1-30 because Sarvam
+REST accepts at most 30 seconds; increasing beyond 30 requires another transport.
+Keys remain on the backend. No AWS resources are required for speech.
+
+Start the API with `powershell.exe -NoProfile -ExecutionPolicy Bypass -File
+.\scripts\dev.ps1 -Ollama -Port 8010`. In a second terminal run
+`$env:AUTTAR_WIDGET_API_PORT='8010'`, then `cd widget` and
+`npm.cmd run dev -- --mode local-api`. Open http://localhost:5173/widget.
+Allow microphone permission. Hold **Hold to speak** (pointer, Space or Enter),
+speak, then release. Review/edit the masked transcript before pressing Ask.
+Closing the panel cancels capture and releases microphone tracks. Use localhost
+or HTTPS for microphone access. Browser audio capture uses Web Audio; test target
+browsers before deployment. The mock returns labelled synthetic text without
+contacting Sarvam. The app processes audio in memory; provider retention is
+separate and must be reviewed before use with real users.
+
+Verify http://127.0.0.1:8010/v1/speech/config reports enabled=true and
+max_seconds=30; this does not verify the API key or available credits. A real
+spoken test is needed for that. Speech recognition does not enable the pending
+Hindi/Hinglish answer generation work automatically.

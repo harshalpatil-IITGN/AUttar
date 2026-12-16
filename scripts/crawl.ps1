@@ -1,8 +1,9 @@
 param(
     [Parameter(Mandatory, Position=0)]
-    [ValidateSet("discover", "run", "ingest-local", "report")]
+    [ValidateSet("discover", "plan", "run", "pipeline", "publish", "ingest-local", "report")]
     [string]$Command,
-    [int]$Limit = 150,
+    [int]$Limit,
+    [switch]$AllBanking,
     [string]$Scope = "/",
     [int]$RunId
 )
@@ -15,10 +16,16 @@ try {
         $python = ".venv/Scripts/python.exe"
     }
     $cli = @($Command)
-    if ($Command -eq "run") {
-        $cli += @("--limit", $Limit, "--scope", $Scope)
+    if ($Command -in @("plan", "run", "pipeline")) {
+        $cli += @("--scope", $Scope)
+        if ($PSBoundParameters.ContainsKey("Limit")) {
+            $cli += @("--limit", $Limit)
+        }
     } elseif ($Command -eq "report" -and $PSBoundParameters.ContainsKey("RunId")) {
         $cli += @("--run-id", $RunId)
+    }
+    if ($AllBanking -and $Command -in @("discover", "plan", "run")) {
+        $cli += "--all-banking"
     }
     & $python -B -m backend.app.ingestion.cli @cli
     exit $LASTEXITCODE

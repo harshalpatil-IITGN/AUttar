@@ -1,5 +1,10 @@
 # AUttar status
 
+- **Built** ? Optional Sarvam Saaras v4 adapter, bounded memory-only WAV input,
+  masked transcript API and push-to-talk widget. AUTTAR_VOICE_MAX_SECONDS controls
+  1-30 seconds (default 30). Mock uses labelled synthetic text. Live provider and
+  real browser microphone checks remain pending; multilingual answers remain planned.
+
 ## Core · Harshal
 
 - **Built** — repository ignore checks, in-place Taxbot quarantine and a blank configuration template.
@@ -15,13 +20,16 @@
 - **Built** — Ordinary English question forms use the existing verified excerpt path. Synthetic tests check source joins and refusal before retrieval for unsupported intent. The input guard and numeric-claim restriction remain active.
 
 - **Built** — The local snapshot builder accepts up to ten selected canonical URLs using repeated --url arguments, retains compatibility with one-page snapshots, and verifies every chunk's source prefix. Answers can show one verified excerpt per matching page, for up to three pages. Broader matches return CLARIFY with cited page titles.
+- **Built** — PowerShell builds and validates a Pinecone E5 passage snapshot from the reviewed local corpus. The CLI can submit passages for hosted embedding, search with the same model, and archive the passage snapshot to S3 with a restore hash check. Authenticated cloud verification is pending.
+- **Planned** — Wire multilingual retrieval and verified Hindi and Hinglish answers into the widget.
 
 ## Data · Siddhi
 
 - **Built** — Phase 2A sitemap inventory, scoped crawl, local snapshot ingestion and SQLite reporting. Synthetic tests cover host redirects, robots, retry and site-block behavior, conditional recrawls, canonical chunk replacement and tombstones, HTML accordions, PDF tables, and deduplication.
 - **Stubbed** — Product and language labels use URL path and text heuristics. Pages with unusually short HTML text are reported for review.
 - **Built** — The first live run completed with 150 URL outcomes and 3,328 chunks in SQLite. The Core citation smoke reads that database without fetching more pages.
-- **Planned** — Browser rendering, a semantic vector index, and a wider live citation review.
+- **Built** — The full banking crawl can run in distinct discovery, SQLite ingestion, and publishing stages or as a single pipeline. Fixture checks cover safe link traversal on conditional refresh and Pinecone updates and deletions by stable chunk ID. The existing inventory yields 878 eligible sitemap candidates with the wider scope. Live full-scope cloud verification is pending.
+- **Planned** — Browser rendering and a wider live citation review.
 
 ## Eval and facts · Nisha
 

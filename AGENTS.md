@@ -28,3 +28,9 @@ Strictly grounded conversational search for AU Small Finance Bank's website. Ans
 
 ## Done means
 Tests pass, STATUS.md updated, PR description says what changed and how it was verified.
+
+## Solo development update (16 December 2026)
+Harshal and Codex now handle all lanes. Lane ownership and teammate coordination
+requirements in Docs/COLLABORATION.md are historical. Work across lanes as needed.
+Harshal approved the speech contract and direct publication to staging and main
+for the voice implementation. Other security and verification rules still apply.

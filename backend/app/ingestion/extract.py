@@ -27,6 +27,7 @@ class Document:
     blocks: tuple[Block, ...]
     canonical: str | None = None
     noindex: bool = False
+    links: tuple[str, ...] = ()
 
 
 def tidy(value: str) -> str:
@@ -99,7 +100,8 @@ def extract_html(body: bytes, url: str) -> Document:
                 blocks.append(Block(tuple(label for _, label in heading), anchor, text))
 
     visit(main)
-    return Document(title, tuple(blocks), canonical, noindex)
+    links = tuple(dict.fromkeys(a["href"] for a in main.select("a[href]")))
+    return Document(title, tuple(blocks), canonical, noindex, links)
 
 
 def extract_pdf(body: bytes) -> Document:

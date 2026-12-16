@@ -1,3 +1,8 @@
+# Solo development update
+
+As of 16 December 2026, Harshal and Codex handle implementation across all lanes.
+The teammate assignments and coordination workflow below are historical.
+
 # Collaboration and version control
 
 ## Repo setup (Harshal, about 15 minutes)

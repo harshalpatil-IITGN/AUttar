@@ -1,8 +1,9 @@
 """Live crawl orchestration and the shared manual snapshot ingestion path."""
 
+from collections import deque
 import csv
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import urljoin, urlsplit
 
 from backend.app.adapters.storage.sqlite_crawl import now
 
@@ -12,8 +13,13 @@ from .fetcher import BLOCKED_MESSAGE, MAX_BYTES, FetchError, Response, is_challe
 from .scope import UnsafeURL
 
 
-def inventory_urls(file: Path, policy, scope, path_prefix: str, limit: int):
+def matches_prefix(url, path_prefix):
     prefix = path_prefix.rstrip("/") or "/"
+    path = urlsplit(url).path
+    return prefix == "/" or path == prefix or path.startswith(prefix + "/")
+
+
+def inventory_urls(file: Path, policy, scope, path_prefix: str, limit: int | None):
     seen = set()
     with file.open(encoding="utf-8-sig", newline="") as handle:
         for row in csv.DictReader(handle):
@@ -21,14 +27,13 @@ def inventory_urls(file: Path, policy, scope, path_prefix: str, limit: int):
                 url = policy.clean(row["url"])
             except UnsafeURL:
                 continue
-            path = urlsplit(url).path
-            if prefix != "/" and path != prefix and not path.startswith(prefix + "/"):
+            if not matches_prefix(url, path_prefix):
                 continue
             if url in seen or scope.classify(url, blog=row.get("page_type") == "blog").out_of_scope:
                 continue
             seen.add(url)
             yield url, row.get("page_type") == "blog"
-            if len(seen) >= min(limit, scope.page_limit):
+            if limit is not None and len(seen) >= limit:
                 break
 
 
@@ -76,12 +81,22 @@ def ingest_response(store, run_id, policy, scope, requested, final, response, *,
     if document.noindex or NOINDEX.search(headers.get("x-robots-tag", "")):
         if canonical == final:
             store.disappear(canonical, "noindex")
+        store.save_page_links(final, [])
         store.record(run_id, requested, "noindex", canonical=canonical, **context)
         return
     classification = scope.classify(canonical, blog=blog)
     if classification.out_of_scope:
         store.record(run_id, requested, "out_of_scope", canonical=canonical, **context)
         return
+    links = []
+    for raw in document.links:
+        try:
+            url = policy.clean(urljoin(final, raw))
+        except ValueError:
+            continue
+        if not scope.classify(url).out_of_scope:
+            links.append(url)
+    store.save_page_links(final, list(dict.fromkeys(links)))
     text = content(document)
     body_word_count = sum(len(WORDS.findall(block.text)) for block in document.blocks)
     if not body_word_count or (not pdf and body_word_count < scope.short_words):
@@ -96,18 +111,35 @@ def ingest_response(store, run_id, policy, scope, requested, final, response, *,
     store.record(run_id, requested, status, canonical=stored_url, chunk_count=count, **context)
 
 
-def crawl(store, fetcher, scope, targets):
+def crawl(store, fetcher, scope, targets, *, follow_links=False, path_prefix="/", limit=None, progress=None):
     run_id = store.start("live")
     state = "completed"
     try:
-        for url, blog in targets:
+        pending = deque(targets)
+        seen = {url for url, _ in pending}
+        processed = 0
+        while pending:
+            url, blog = pending.popleft()
             try:
+                def validators(target):
+                    if follow_links and store.page_links(target) is None:
+                        return {}
+                    return store.validators(target)
+
                 fetched = fetcher.fetch(
-                    url, validators=store.validators,
+                    url, validators=validators,
                     allowed_path=lambda target: not scope.classify(target, blog=blog).out_of_scope,
                 )
                 ingest_response(store, run_id, fetcher.policy, scope, url, fetched.url,
                                 fetched.response, blog=blog)
+                if follow_links and fetched.response.code in (200, 304):
+                    for link in store.page_links(fetched.url) or ():
+                        if limit is not None and len(seen) >= limit:
+                            break
+                        if (link not in seen and matches_prefix(link, path_prefix)
+                                and not scope.classify(link).out_of_scope):
+                            seen.add(link)
+                            pending.append((link, False))
             except UnsafeURL:
                 store.record(run_id, url, "failed", detail="Redirect left the approved crawl scope")
             except FetchError as error:
@@ -115,6 +147,9 @@ def crawl(store, fetcher, scope, targets):
                 if error.status == "blocked_by_site":
                     state = error.status
                     break
+            processed += 1
+            if progress and processed % 50 == 0:
+                progress(processed, len(pending))
     except BaseException:
         state = "interrupted"
         raise
