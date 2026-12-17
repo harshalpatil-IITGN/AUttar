@@ -12,6 +12,9 @@
   guardian and charges searches. Draft repair can recover a short cited claim.
   Related questions remain optional and require evidence review, with one
   candidate checked separately if a batch fails. This can add OpenAI calls.
+  Live English savings and Aarambh fee prompts and Hinglish guardian and opening
+  prompts returned cited answers with suggestions. A Hindi debit-card definition
+  returned a citation in one run and failed verification in later runs.
 
 - **Planned** - OPENAI_EMBEDDING_MODEL is documented as a future setting. The
   existing Pinecone retrieval and ingestion use multilingual-e5-large; OpenAI

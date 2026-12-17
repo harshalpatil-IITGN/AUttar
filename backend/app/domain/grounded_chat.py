@@ -72,6 +72,8 @@ query AU loan product categories. Never make up a product or answer the question
 For child accounts, translate parent or guardian management into a search for
 account operation by a parent or guardian, separate from opening the account.
 For charges, search for the exact product and its schedule of charges.
+For "what is" questions, search for the exact term's definition or core function
+before searching for features. Do not replace a broad term with a specific product.
 """
 
 DRAFT_PROMPT = """
@@ -116,7 +118,10 @@ contains a numerical claim in any script or in words, requests sensitive details
 offers personal advice or claims an action was taken. Check that the answer uses
 the requested language and addresses the question. A useful partial answer may
 omit unavailable details, but must answer the main request. An adjacent product
-or a subtype definition is not enough. For followups, accept only standalone
+or a subtype definition is not enough. For a short definition, a directly
+supported description of what the thing does is sufficient. Accept established
+English banking terms and unchanged product names in an otherwise Hindi answer.
+Compare translated claims to the original evidence by meaning. For followups, accept only standalone
 questions answerable from the cited passages and containing no implied facts,
 links, private requests or numerical claims. Return only the structured verdict.
 """
