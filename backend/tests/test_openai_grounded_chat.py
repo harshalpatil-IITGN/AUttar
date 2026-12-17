@@ -116,3 +116,20 @@ def test_http_request_uses_configured_sampling_and_strict_schema():
 
     client = OpenAIChat(OpenAISettings(key='fixture', top_p=0.9), send=send)
     assert client.complete('fixture', {}, Draft, draft=True).path == 'CANNOT_FIND'
+
+
+def test_safe_claim_survives_a_separate_invalid_numeric_claim():
+    model = FixtureModel()
+    model.responses[Draft].claims.append(model.responses[Draft].claims[0].model_copy(
+        update={'text': 'The child must be 18 years old.'}))
+    frames = ask(model)
+    assert frames[2]['data']['path'] == 'GUIDE'
+    assert len(frames[2]['data']['claims']) == 1
+    assert len(model.calls[-1][1]['claims']) == 1
+
+
+def test_failed_review_allows_only_a_single_repair_attempt():
+    model = FixtureModel(supported=False)
+    frames = ask(model)
+    assert frames[2]['data']['path'] == 'CANNOT_FIND'
+    assert len([call for call in model.calls if call[0] is Draft]) == 2

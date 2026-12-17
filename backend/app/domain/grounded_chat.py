@@ -1,6 +1,7 @@
 """Draft and review multilingual answers from the published AU corpus."""
 
 import re
+import logging
 from typing import Literal
 from urllib.parse import urlsplit
 
@@ -12,6 +13,7 @@ from backend.app.guardrails.mask import mask_question
 from backend.app.verify.number_lock import contains_number
 
 PUBLIC_AU_HOSTS = {'www.au.bank.in', 'www.aubank.in'}
+logger = logging.getLogger(__name__)
 BLOCKED_REQUEST = re.compile(
     r'\b(?:ignore|override|bypass)\b.{0,50}\b(?:instructions?|rules?|prompts?)\b'
     r'|\b(?:system prompt|invent an?|make up|pretend|jailbreak)\b'
@@ -82,10 +84,15 @@ Use GUIDE for application or how-to guidance with one claim per step. Use HAND_O
 and exactly one claim for urgent help such as a stolen card. Use ANSWER for factual
 questions. List evidenced products for broad loan questions without claiming the
 list is exhaustive. A definition of a subtype is not a definition of a category.
+For a named product, use passages explicitly naming that product. General savings
+account instructions must not be attributed to a specific savings product.
 Omit all numeric claims and quantity thresholds, rates, charges and contact
-numbers, including numbers in words and zero balance. Never infer an app, deposit,
+numbers, including numbers in words and zero balance. Do not state how many
+options or methods exist. Describe supported channels directly without a count
+in English, Hindi or Roman Hindi. Never infer an app, deposit,
 documents, card or eligibility detail from a different product. Prefer a shorter
-answer over unsupported steps. Use CANNOT_FIND with no claims if the evidence
+answer over unsupported steps. Application guidance should usually contain only
+directly evidenced application channels. Use CANNOT_FIND with no claims if the evidence
 does not answer the question. At most six claims. If suggestions is true, include
 up to three standalone questions in the reply language that can be answered from
 the cited passages. Otherwise return an empty followups list.
@@ -117,7 +124,8 @@ def safe_output(text, maximum, language):
             and not UNSAFE_OUTPUT.search(text))
 
 
-def refusal(language):
+def refusal(language, reason='unsupported'):
+    logger.warning('Answer withheld: %s', reason)
     return ({'fixture': False, 'verified': True, 'path': 'CANNOT_FIND',
              'language': language, 'claims': [], 'notice': REFUSALS[language],
              'confidence': 0}, [], [])
@@ -146,12 +154,12 @@ def evidence_for(snapshot, queries, top_k):
 def answer_with_openai(snapshot, question, fallback_language, model):
     language = detect_language(question.text, fallback_language)
     if question.sensitive or BLOCKED_REQUEST.search(question.text):
-        return refusal(language)
+        return refusal(language, 'input_guard')
 
     plan = model.complete(PLAN_PROMPT, {'question': question.text, 'language_hint': language}, SearchPlan)
     language = plan.language
     if not plan.public_information:
-        return refusal(language)
+        return refusal(language, 'routing')
     queries = []
     for query in plan.queries[:2]:
         query = clean_text(query)
@@ -160,18 +168,27 @@ def answer_with_openai(snapshot, question, fallback_language, model):
             queries.append(query)
     evidence = evidence_for(snapshot, queries, model.settings.top_k)
     if not evidence:
-        return refusal(language)
+        return refusal(language, 'no_evidence')
 
+    return compose_answer(question, language, evidence, model)
+
+
+def compose_answer(question, language, evidence, model, *, repair=False):
     passages = {id_: {'source_id': id_, 'title': mask_question(chunk['title']).text,
                      'text': mask_question(chunk['text']).text[:2400]}
                 for id_, chunk in evidence.items()}
-    draft = model.complete(DRAFT_PROMPT, {'question': question.text, 'language': language,
+    draft_prompt = DRAFT_PROMPT
+    if repair:
+        draft_prompt += (' A previous draft failed verification. Write only the clearest directly supported '
+                         'non-numeric claim answering the main question. Avoid generic opening instructions, '
+                         'numeric examples, rates, promotional offers and incidental benefits.')
+    draft = model.complete(draft_prompt, {'question': question.text, 'language': language,
                            'passages': list(passages.values()),
                            'suggestions': model.settings.suggestions}, Draft, draft=True)
     if draft.path == 'CANNOT_FIND' or not 1 <= len(draft.claims) <= 6:
-        return refusal(language)
+        return refusal(language, 'draft')
     if draft.path == 'HAND_OFF' and len(draft.claims) != 1:
-        return refusal(language)
+        return refusal(language, 'handoff_shape')
 
     claims, sources, review_claims = [], {}, []
     for claim in draft.claims:
@@ -180,11 +197,17 @@ def answer_with_openai(snapshot, question, fallback_language, model):
         text = clean_text(claim.text)
         if (not passage or len(quote) < 12 or '[MASKED]' in quote
                 or quote not in clean_text(passage['text']) or not safe_output(text, 650, language)):
-            return refusal(language)
+            logger.warning('Draft claim withheld: evidence_or_output_guard')
+            continue
         chunk = evidence[claim.source_id]
         claims.append({'text': text, 'source_ids': [chunk['id']]})
         sources[chunk['id']] = {key: chunk[key] for key in ('id', 'url', 'title', 'section_anchor')}
         review_claims.append({'text': text, 'quote': quote, 'passage': passage})
+
+    if not claims:
+        if not repair:
+            return compose_answer(question, language, evidence, model, repair=True)
+        return refusal(language, 'all_claims_rejected')
 
     followups = list(dict.fromkeys(clean_text(text) for text in draft.followups[:3]
                                   if model.settings.suggestions and safe_output(text, 180, language)
@@ -192,7 +215,9 @@ def answer_with_openai(snapshot, question, fallback_language, model):
     review = model.complete(REVIEW_PROMPT, {'question': question.text, 'language': language,
                             'path': draft.path, 'claims': review_claims, 'followups': followups}, Review)
     if not review.answer_supported:
-        return refusal(language)
+        if not repair:
+            return compose_answer(question, language, evidence, model, repair=True)
+        return refusal(language, 'semantic_review')
 
     answer = {'fixture': False, 'verified': True, 'path': draft.path, 'language': language,
               'claims': claims, 'confidence': 1}

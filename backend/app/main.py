@@ -31,6 +31,7 @@ def create_app(snapshot: LiveSnapshot | None = None, *, choose=None, answer_mode
             if client is not None:
                 choose = client.choose_excerpt
     app = FastAPI(title="AUttar verified chat", openapi_url=None, docs_url=None, redoc_url=None)
+    logger.warning("AUttar answer provider: %s", "openai" if answer_model is not None else "extractive")
     from .speech import install_speech
     install_speech(app)
 

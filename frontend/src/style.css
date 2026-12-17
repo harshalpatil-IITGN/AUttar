@@ -6,7 +6,7 @@ aside{min-width:0;background:white;border-right:1px solid #e7ddec;padding:24px;d
 button{font:inherit;min-height:46px;border-radius:12px;cursor:pointer}
 button:focus-visible,a:focus-visible{outline:3px solid #ed6c25;outline-offset:3px}
 #new-chat{background:#59285f;color:white;border:0;text-align:left;padding:0 18px;box-shadow:0 4px 12px #59285f18}
-.topics{display:grid;gap:10px;margin-top:22px}
+.topics{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px;align-items:center}
 .topics>span{font-size:11px;letter-spacing:2px;color:#88768d;font-weight:700}
 .topics button{border:0;text-align:left;background:#faf7fb;color:#59285f;padding:12px}
 .topics button span{float:right;color:#ed6c25}
@@ -23,7 +23,7 @@ button:hover{filter:brightness(.96)}
 @media(max-width:760px){.shell{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
 aside{min-width:0;padding:10px 16px;flex-direction:row;align-items:center;gap:12px;border-right:0;border-bottom:1px solid #e7ddec}
 .brand{width:115px;height:70px}
-.topics,.sidebar-note,aside>a{display:none}
+.sidebar-note,aside>a{display:none}
 #new-chat{margin-left:auto;font-size:13px;padding:0 12px}
 main>header{padding:16px 24px}
 header p{display:none}

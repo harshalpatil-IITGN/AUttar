@@ -1,5 +1,17 @@
 # AUttar status
 
+- **Built** - History schema migration creates users, sessions and interactions
+  with primary keys and cascading foreign keys. A pre-migration database backup
+  was saved under data/. No chat records are collected yet. Browser ownership,
+  history endpoints and sidebar loading await the history contract decision.
+  Explore AU has moved into the main header. Valid draft claims now survive an
+  invalid companion claim, with final semantic review still required. Fixed
+  reason codes identify withheld answers without recording the input. One draft
+  repair is allowed after failed verification, with the same evidence and full
+  checks. This can add OpenAI calls. Live Kids guidance passed after prompt
+  refinement; broad product overview quality still needs further validation.
+
+
 - **Planned** - OPENAI_EMBEDDING_MODEL is documented as a future setting. The
   existing Pinecone retrieval and ingestion use multilingual-e5-large; OpenAI
   embedding generation, an isolated index and migration are not implemented.
