@@ -95,6 +95,16 @@ def test_suggestions_switch_prevents_reveal():
     assert model.calls[1][1]['suggestions'] is False
 
 
+@pytest.mark.parametrize('count, expected', [(0, 0), (1, 1), (4, 4)])
+def test_suggestion_count_limits_verified_results(count, expected):
+    model = FixtureModel()
+    model.settings = OpenAISettings(key='fixture', suggestion_count=count)
+    model.responses[Draft].followups = [f'Question {chr(65 + i)}?' for i in range(5)]
+    frames = ask(model)
+    assert len(frames[4]['data']['followups']) == expected
+    assert model.calls[1][1]['suggestion_count'] == count
+
+
 def test_supported_suggestion_survives_rejected_batch():
     class ReviewSuggestions(FixtureModel):
         def complete(self, prompt, data, output, **kwargs):

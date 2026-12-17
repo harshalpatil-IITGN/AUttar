@@ -119,3 +119,4 @@
 - **Built** — Rishabh's widget from staging buffers the answer until stream verification completes. Local API mode uses the same stream and hides fixture controls.
 - **Built** — Chat retains completed question/answer pairs in memory, with questions aligned right and answers with citations aligned left. Sensitive digits and email are hidden in displayed questions. The widget uses a purple/orange palette inspired by AU branding. A synthetic Chrome check verified layout and mobile fit.
 - **Planned** — Admin console, voice, and public deployment.
+- **Built** - SUGGESTION_QUESTIONS_COUNT caps reviewed OpenAI followups at 0-10 (default 3). The model may return fewer. README documents both local providers, data prerequisites, architecture and testing.

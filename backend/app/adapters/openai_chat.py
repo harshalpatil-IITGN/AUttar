@@ -29,6 +29,7 @@ class OpenAISettings:
     key: str = field(repr=False)
     model: str = 'gpt-5.4-mini'
     suggestions: bool = True
+    suggestion_count: int = 3
     top_k: int = 15
     max_tokens: int = 2048
     top_p: float = 1.0
@@ -49,6 +50,7 @@ class OpenAISettings:
             raise ValueError('OPENAI_CHAT_MODEL must be a supported GPT-5.4 mini or nano model')
         return cls(
             key=key, model=model, suggestions=suggestions == 'true',
+            suggestion_count=bounded(values, 'SUGGESTION_QUESTIONS_COUNT', 3, int, 0, 10),
             top_k=bounded(values, 'RAG_TOP_K', 15, int, 1, 32),
             max_tokens=bounded(values, 'MAX_OUTPUT_TOKENS', 2048, int, 256, 4096),
             top_p=bounded(values, 'RAG_TOP_P', 1.0, float, 0, 1),

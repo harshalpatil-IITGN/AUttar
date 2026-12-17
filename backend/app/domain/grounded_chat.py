@@ -99,7 +99,7 @@ documents, card or eligibility detail from a different product. Prefer a shorter
 answer over unsupported steps. Application guidance should usually contain only
 directly evidenced application channels. Use CANNOT_FIND with no claims if the evidence
 does not answer the question. At most six claims. If suggestions is true, include
-up to three standalone questions in the reply language that can be answered from
+up to the requested suggestion_count standalone questions in the reply language that can be answered from
 the cited passages. Prefer one clearly supported question about a distinct aspect
 over several speculative ones. Use Hindi or Roman Hindi questions when requested
 and keep the product name in each. Otherwise return an empty followups list.
@@ -201,7 +201,8 @@ def compose_answer(question, language, evidence, model, *, repair=False):
                          'एक and ek. Copy the exact supporting sentence into quote without translating it.')
     draft = model.complete(draft_prompt, {'question': question.text, 'language': language,
                            'passages': list(passages.values()),
-                           'suggestions': model.settings.suggestions}, Draft, draft=True)
+                           'suggestions': model.settings.suggestions,
+                           'suggestion_count': model.settings.suggestion_count}, Draft, draft=True)
     if draft.path == 'CANNOT_FIND' or not 1 <= len(draft.claims) <= 6:
         if not repair:
             return compose_answer(question, language, evidence, model, repair=True)
@@ -228,9 +229,9 @@ def compose_answer(question, language, evidence, model, *, repair=False):
             return compose_answer(question, language, evidence, model, repair=True)
         return refusal(language, 'all_claims_rejected')
 
-    followups = list(dict.fromkeys(clean_text(text) for text in draft.followups[:3]
+    followups = list(dict.fromkeys(clean_text(text) for text in draft.followups
                                   if model.settings.suggestions and safe_output(text, 180, language)
-                                  and text.rstrip().endswith('?')))
+                                  and text.rstrip().endswith('?')))[:model.settings.suggestion_count]
     review_input = {'question': question.text, 'language': language,
                     'path': draft.path, 'claims': review_claims, 'followups': followups}
     review = model.complete(REVIEW_PROMPT, review_input, Review)
