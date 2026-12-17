@@ -1,9 +1,11 @@
 # AUttar status
 
-- **Built** - Pinecone publishing accepts the HTTPS host URL copied by the console
-  as well as a bare hostname. Live authentication check on 17 December still
-  returns HTTP 401; the configured API key needs correction before publishing.
-  No credentials were printed or changed by the agent.
+- **Built** - Pinecone publishing accepts console host URLs and reports batch
+  progress and an estimated remaining upsert time. On 17 December, a completed
+  publication recorded 23,894 chunks; the live banking namespace returned the
+  same count and a public savings query returned five AU URLs. The publication
+  also recorded an S3 snapshot after its hash verification. Search relevance,
+  multilingual answer generation and widget integration require further work.
 
 - **Built** ? Shared popup and full-page AUtter interfaces, supplied AU SVG favicon
   and combined logo/tagline. Full-page sidebar has no stored chat history.

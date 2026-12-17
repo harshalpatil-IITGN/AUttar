@@ -58,3 +58,20 @@ def test_invalid_host_is_rejected_before_sending_key(monkeypatch):
             'PINECONE_API_KEY': 'synthetic-key', 'PINECONE_INDEX_HOST': host})
         with pytest.raises(ValueError):
             publish.pinecone_settings()
+
+
+def test_sync_reports_completed_batches_and_eta(tmp_path, monkeypatch, capsys):
+    indexed = {}
+    def transport(host, key, method, path, body=None):
+        if method == 'GET':
+            return {'record_count': len(indexed)}
+        indexed.update((r['_id'], r) for r in body['documents'])
+    monkeypatch.setattr(publish_snapshot, 'pinecone_request', transport)
+    chunks = [{'id': str(i), 'url': 'https://www.au.bank.in/page', 'text': 'Public text'} for i in range(41)]
+    with CrawlStore(tmp_path / 'test.db') as store:
+        publish_snapshot.sync_banking_index(store, {'chunks': chunks}, 'example', 'fake')
+    output = capsys.readouterr().out
+    assert 'Upsert batch 1/2: 40/41' in output
+    assert 'Upsert batch 2/2: 41/41' in output
+    assert 'estimated upsert time remaining' in output
+    assert 'Verified 41 visible records' in output

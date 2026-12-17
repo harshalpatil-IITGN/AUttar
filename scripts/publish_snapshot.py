@@ -148,6 +148,7 @@ def write_pinecone(host, key, path, body):
         except PineconeRateLimit:
             if attempt == 4:
                 raise
+            print(f"Pinecone rate limit; retrying in {4 * (2 ** attempt)} seconds.", flush=True)
             sleep(4 * (2 ** attempt))
 
 
@@ -195,6 +196,8 @@ def sync_banking_index(store, payload, host, key):
                or fingerprints[record["_id"]] != known.get(record["_id"])]
     retired = sorted(known.keys() - fingerprints.keys())
     print(f"Pinecone sync will upsert {len(changed):,} records and remove {len(retired):,}.", flush=True)
+    started = monotonic()
+    total_batches = (len(changed) + 39) // 40
     for start in range(0, len(changed), 40):
         batch = changed[start:start + 40]
         with store.db:
@@ -209,9 +212,19 @@ def sync_banking_index(store, payload, host, key):
                 "UPDATE pinecone_documents SET record_hash=? WHERE index_host=? AND chunk_id=?",
                 [(fingerprints[record["_id"]], host, record["_id"]) for record in batch],
             )
+        completed = start + len(batch)
+        elapsed = monotonic() - started
+        remaining = max(0, round(elapsed * (len(changed) - completed) / completed))
+        minutes, seconds = divmod(remaining, 60)
+        print(f"Upsert batch {start // 40 + 1}/{total_batches}: {completed:,}/{len(changed):,} "
+              f"records; estimated upsert time remaining {minutes}m {seconds:02d}s "
+              "(excludes deletion and verification).", flush=True)
     for start in range(0, len(retired), 500):
         batch = retired[start:start + 500]
         write_pinecone(host, key, f"{path}/documents/delete", {"ids": batch})
+        print(f"Delete batch {start // 500 + 1}/{(len(retired) + 499) // 500}: "
+              f"{start + len(batch):,}/{len(retired):,} records.", flush=True)
+    print("Checking that all expected records are visible in Pinecone...", flush=True)
     verify_count(host, key, path, len(records))
     with store.db:
         store.db.executemany("DELETE FROM pinecone_documents WHERE index_host=? AND chunk_id=?",
