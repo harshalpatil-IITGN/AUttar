@@ -28,3 +28,12 @@ aside{min-width:0;padding:10px 16px;flex-direction:row;align-items:center;gap:12
 main>header{padding:16px 24px}
 header p{display:none}
 }
+.history{min-width:0;max-height:45vh;overflow:auto}
+.history h2{margin:0 0 8px;font-size:15px;color:#59285f}
+.history p{margin:6px 0;font-size:13px;color:#625968}
+.history ul{list-style:none;margin:0;padding:0}
+.history li{display:flex;gap:4px;margin:4px 0}
+.history button{min-height:36px;border:0;background:#f8f4fa;color:#59285f;padding:6px 8px;font-size:13px}
+.history button:first-child{min-width:0;flex:1;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.history button[aria-current]{background:#ede1f1;font-weight:700}
+@media(max-width:760px){aside{flex-wrap:wrap}.history{flex-basis:100%;max-height:18vh}}

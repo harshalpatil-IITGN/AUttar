@@ -6,7 +6,7 @@
 // as an attribute value, never as HTML, so a fixture (or a crawled page) can't
 // inject markup or scripts into the widget.
 
-import { ChatError, collectVerified, sourceHref, streamChat, toView, type AnswerView } from './chat-client'
+import { ChatError, collectVerified, savedTurn, sourceHref, streamChat, toView, type AnswerView } from './chat-client'
 import { PANEL_STYLES } from './panel-styles'
 import { VoiceInput } from './voice'
 import type { AnswerPath, Locale } from './types'
@@ -16,6 +16,8 @@ export interface PanelConfig {
   locale: Locale
   mockPath: AnswerPath | null
   fullPage?: boolean
+  session?: (signal: AbortSignal) => Promise<string>
+  onSaved?: () => void
 }
 
 const STRINGS = {
@@ -162,10 +164,20 @@ export class ChatPanel {
 
   reset(): void {
     this.cancel()
+    this.controller = null
+    this.setBusy(false)
+    this.retryRow.hidden = true
     this.result.replaceChildren()
     this.input.value = ''
     this.lastQuestion = ''
     this.setStatus('What would you like to know?')
+  }
+
+  restore(turns: unknown[]): void {
+    const views = turns.map(savedTurn)
+    this.reset()
+    this.setStatus('')
+    for (const { question, view } of views) this.render(question, view)
   }
 
   focusInput(): void {
@@ -197,9 +209,11 @@ export class ChatPanel {
 
     const config = this.getConfig()
     try {
+      const sessionId = await config.session?.(controller.signal)
+      if (controller.signal.aborted) return
       const verified = await collectVerified(
         streamChat(
-          { message: question, locale: config.locale },
+          { message: question, locale: config.locale, session_id: sessionId },
           { apiBase: config.apiBase, mockPath: config.mockPath, signal: controller.signal },
         ),
         (stage) => {
@@ -216,6 +230,7 @@ export class ChatPanel {
           : (view.path === 'CANNOT_FIND' ? 'AUttar could not verify an answer to this question.' : STRINGS.answered)
       this.setStatus(statusText)
       this.input.value = ''
+      config.onSaved?.()
     } catch (error) {
       if (this.controller !== controller) return // a newer question took over
       if (controller.signal.aborted) {

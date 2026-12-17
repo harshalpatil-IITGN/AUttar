@@ -78,6 +78,7 @@ def test_openapi_and_routes(client):
     }
     declared = {
         (path, method) for path, operation in SPEC["paths"].items()
+        if not operation.get("x-verified-api-only")
         for method in operation if method in {"get", "post"}
     }
     assert actual == declared

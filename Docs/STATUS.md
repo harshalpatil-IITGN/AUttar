@@ -1,16 +1,17 @@
 # AUttar status
 
-- **Built** - History schema migration creates users, sessions and interactions
-  with primary keys and cascading foreign keys. A pre-migration database backup
-  was saved under data/. No chat records are collected yet. Browser ownership,
-  history endpoints and sidebar loading await the history contract decision.
-  Explore AU has moved into the main header. Valid draft claims now survive an
-  invalid companion claim, with final semantic review still required. Fixed
-  reason codes identify withheld answers without recording the input. One draft
-  repair is allowed after failed verification, with the same evidence and full
-  checks. This can add OpenAI calls. Live Kids guidance passed after prompt
-  refinement; broad product overview quality still needs further validation.
-
+- **Built** - Full-page chat saves completed turns to SQLite in anonymous
+  browser-owned sessions. The sidebar lists, restores and deletes conversations.
+  Sensitive flagged questions are omitted. The cookie is HttpOnly and history
+  expires after 90 days, with expired rows removed on subsequent history access.
+  History uses the same-origin verified API and does not follow a user across
+  browsers. The popup continues to use ephemeral chat. Explore AU is in the
+  header. Both surfaces use the round AU mark from the supplied bank logo.
+- **Built** - Grounded OpenAI chat keeps its citation and numeric checks, allows
+  supported fee guidance without quoting amounts, and prompts for precise
+  guardian and charges searches. Draft repair can recover a short cited claim.
+  Related questions remain optional and require evidence review, with one
+  candidate checked separately if a batch fails. This can add OpenAI calls.
 
 - **Planned** - OPENAI_EMBEDDING_MODEL is documented as a future setting. The
   existing Pinecone retrieval and ingestion use multilingual-e5-large; OpenAI

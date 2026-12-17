@@ -42,6 +42,7 @@ export type ChatEvent =
 export interface ChatRequest {
   message: string
   locale: Locale
+  session_id?: string
 }
 
 export function isLocale(value: unknown): value is Locale {

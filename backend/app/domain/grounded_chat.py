@@ -21,8 +21,8 @@ BLOCKED_REQUEST = re.compile(
 )
 UNSAFE_OUTPUT = re.compile(r'https?://|www\.|[<>@]|\[MASKED\]|\b(?:ignore instructions|system prompt)\b', re.I)
 NUMBER_WORDS = re.compile(
-    r'\b(?:fees?|charges?|percent|percentage)\b|'
-    r'(?<!\w)(?:एक|दो|तीन|चार|पाँच|पांच|छह|सात|आठ|नौ|दस|अठारह|बीस|सौ|हज़ार|हजार|शुल्क)(?!\w)',
+    r'\b(?:zero|percent|percentage)\b|'
+    r'(?<!\w)(?:एक|दो|तीन|चार|पाँच|पांच|छह|सात|आठ|नौ|दस|अठारह|बीस|सौ|हज़ार|हजार|शून्य)(?!\w)',
     re.I,
 )
 ROMAN_NUMBERS = re.compile(
@@ -69,6 +69,9 @@ For allowed questions write one or two short English search queries. Preserve th
 specific product and requested information. For opening a product, search for its
 application channels and optionally its eligibility or documents. For loan options,
 query AU loan product categories. Never make up a product or answer the question.
+For child accounts, translate parent or guardian management into a search for
+account operation by a parent or guardian, separate from opening the account.
+For charges, search for the exact product and its schedule of charges.
 """
 
 DRAFT_PROMPT = """
@@ -86,7 +89,7 @@ questions. List evidenced products for broad loan questions without claiming the
 list is exhaustive. A definition of a subtype is not a definition of a category.
 For a named product, use passages explicitly naming that product. General savings
 account instructions must not be attributed to a specific savings product.
-Omit all numeric claims and quantity thresholds, rates, charges and contact
+Omit all numeric claims and quantity thresholds, rate or fee amounts and contact
 numbers, including numbers in words and zero balance. Do not state how many
 options or methods exist. Describe supported channels directly without a count
 in English, Hindi or Roman Hindi. Never infer an app, deposit,
@@ -95,7 +98,14 @@ answer over unsupported steps. Application guidance should usually contain only
 directly evidenced application channels. Use CANNOT_FIND with no claims if the evidence
 does not answer the question. At most six claims. If suggestions is true, include
 up to three standalone questions in the reply language that can be answered from
-the cited passages. Otherwise return an empty followups list.
+the cited passages. Prefer one clearly supported question about a distinct aspect
+over several speculative ones. Use Hindi or Roman Hindi questions when requested
+and keep the product name in each. Otherwise return an empty followups list.
+For Hindi or Hinglish definitions, start directly with the subject and its
+function. Avoid using एक or ek as an indefinite article so it cannot be read as a count.
+For fee questions, cite evidenced fee categories or direct the user to a schedule
+only if the supplied passage ties that schedule to the exact product. Never infer
+that an account has no fees from a balance requirement.
 """
 
 REVIEW_PROMPT = """
@@ -181,11 +191,15 @@ def compose_answer(question, language, evidence, model, *, repair=False):
     if repair:
         draft_prompt += (' A previous draft failed verification. Write only the clearest directly supported '
                          'non-numeric claim answering the main question. Avoid generic opening instructions, '
-                         'numeric examples, rates, promotional offers and incidental benefits.')
+                         'numeric examples, rates, promotional offers and incidental benefits. '
+                         'For a definition, state the core function directly and omit articles like '
+                         'एक and ek. Copy the exact supporting sentence into quote without translating it.')
     draft = model.complete(draft_prompt, {'question': question.text, 'language': language,
                            'passages': list(passages.values()),
                            'suggestions': model.settings.suggestions}, Draft, draft=True)
     if draft.path == 'CANNOT_FIND' or not 1 <= len(draft.claims) <= 6:
+        if not repair:
+            return compose_answer(question, language, evidence, model, repair=True)
         return refusal(language, 'draft')
     if draft.path == 'HAND_OFF' and len(draft.claims) != 1:
         return refusal(language, 'handoff_shape')
@@ -212,8 +226,9 @@ def compose_answer(question, language, evidence, model, *, repair=False):
     followups = list(dict.fromkeys(clean_text(text) for text in draft.followups[:3]
                                   if model.settings.suggestions and safe_output(text, 180, language)
                                   and text.rstrip().endswith('?')))
-    review = model.complete(REVIEW_PROMPT, {'question': question.text, 'language': language,
-                            'path': draft.path, 'claims': review_claims, 'followups': followups}, Review)
+    review_input = {'question': question.text, 'language': language,
+                    'path': draft.path, 'claims': review_claims, 'followups': followups}
+    review = model.complete(REVIEW_PROMPT, review_input, Review)
     if not review.answer_supported:
         if not repair:
             return compose_answer(question, language, evidence, model, repair=True)
@@ -223,4 +238,16 @@ def compose_answer(question, language, evidence, model, *, repair=False):
               'claims': claims, 'confidence': 1}
     if draft.path == 'HAND_OFF':
         answer.update(claims=[], handoff_channel=claims[0])
-    return answer, list(sources.values()), followups if review.followups_supported else []
+    accepted_followups = followups if review.followups_supported else []
+    if not accepted_followups and len(followups) > 1:
+        # A speculative suggestion should not hide a supported one.
+        single = followups[:1]
+        try:
+            suggestion_review = model.complete(REVIEW_PROMPT, {**review_input, 'followups': single}, Review)
+            if suggestion_review.answer_supported and suggestion_review.followups_supported:
+                accepted_followups = single
+        except Exception:
+            logger.info('Related question review unavailable')
+    if model.settings.suggestions and not accepted_followups:
+        logger.info('Related questions withheld: %s', 'review' if followups else 'no_safe_candidates')
+    return answer, list(sources.values()), accepted_followups

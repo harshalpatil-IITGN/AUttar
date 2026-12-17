@@ -95,6 +95,19 @@ def test_suggestions_switch_prevents_reveal():
     assert model.calls[1][1]['suggestions'] is False
 
 
+def test_supported_suggestion_survives_rejected_batch():
+    class ReviewSuggestions(FixtureModel):
+        def complete(self, prompt, data, output, **kwargs):
+            response = super().complete(prompt, data, output, **kwargs)
+            if output is Review:
+                return Review(answer_supported=True, followups_supported=len(data['followups']) == 1)
+            return response
+
+    model = ReviewSuggestions()
+    model.responses[Draft].followups.append('AU Bank app se kaise apply karein?')
+    assert ask(model)[4]['data']['followups'] == ['AU Bank branch par kaise apply karein?']
+
+
 def test_http_request_uses_configured_sampling_and_strict_schema():
     class Response:
         def raise_for_status(self):

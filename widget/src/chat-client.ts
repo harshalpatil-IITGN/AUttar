@@ -53,7 +53,7 @@ export async function* streamChat(request: ChatRequest, options: StreamOptions =
     response = await fetchImpl(`${apiBase}/v1/chat`, {
       method: 'POST',
       headers,
-      body: JSON.stringify({ message: request.message, locale: request.locale }),
+      body: JSON.stringify({ message: request.message, locale: request.locale, session_id: request.session_id }),
       signal,
     })
   } catch (error) {
@@ -238,6 +238,16 @@ function isSource(value: unknown): value is Source {
     isText(value.title) &&
     typeof value.section_anchor === 'string'
   )
+}
+
+export function savedTurn(value: unknown): { question: string; view: AnswerView } {
+  if (!isObject(value) || !isText(value.question) || !isAnswer(value.answer) ||
+      !Array.isArray(value.sources) || !value.sources.every(isSource) || !isTextList(value.followups)) {
+    throw new ChatError('invalid_saved_turn')
+  }
+  return { question: value.question, view: toView({
+    answer: value.answer, sources: value.sources, followups: value.followups,
+  }) }
 }
 
 function toEvent(frame: SseFrame): ChatEvent | null {

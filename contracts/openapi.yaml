@@ -6,6 +6,72 @@ info:
 servers:
 - url: http://127.0.0.1:8001
 paths:
+  /v1/history/sessions:
+    x-verified-api-only: true
+    get:
+      summary: List conversations owned by this browser
+      responses:
+        '200':
+          description: Sessions newest first, or an empty list without a browser cookie
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sessions]
+                properties:
+                  sessions:
+                    type: array
+                    items: {$ref: '#/components/schemas/HistorySession'}
+    post:
+      summary: Create a session and set the HttpOnly browser ownership cookie
+      responses:
+        '201':
+          description: New conversation
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                properties:
+                  id: {type: string}
+  /v1/history/sessions/{session_id}:
+    x-verified-api-only: true
+    parameters:
+      - in: path
+        name: session_id
+        required: true
+        schema: {type: string, pattern: '^[a-zA-Z0-9_-]{1,64}$'}
+    get:
+      summary: Restore saved turns in chronological order
+      security: [{browserHistory: []}]
+      responses:
+        '200':
+          description: Owned conversation and completed turns
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/HistorySession'}
+                  - type: object
+                    required: [turns]
+                    properties:
+                      turns:
+                        type: array
+                        items:
+                          type: object
+                          required: [question, answer, sources, followups]
+                          properties:
+                            question: {type: string, description: Masked input or omission marker}
+                            answer: {$ref: './answer.schema.json'}
+                            sources: {type: array, items: {$ref: "./answer.schema.json#/$defs/source"}}
+                            followups: {type: array, items: {type: string}}
+        '404': {description: "Session absent, expired, or owned by another browser"}
+    delete:
+      summary: Delete an owned conversation and its turns
+      security: [{browserHistory: []}]
+      responses:
+        '204': {description: Conversation deleted}
+        '404': {description: "Session absent, expired, or owned by another browser"}
   /v1/speech/config:
     get:
       summary: Read optional voice input configuration
@@ -90,7 +156,9 @@ paths:
           application/json:
             schema:
               $ref: ./chat-stream.schema.json#/$defs/request
+      description: When session_id is supplied to the verified API, it must be owned by the browser cookie. A completed turn is saved with masked input.
       responses:
+        '404': {description: "Supplied session absent, expired, or owned by another browser"}
         '200':
           description: UTF-8 SSE frames with JSON data
           x-event-schema:
@@ -368,7 +436,19 @@ paths:
               schema:
                 $ref: ./admin.schema.json#/$defs/error
 components:
+  schemas:
+    HistorySession:
+      type: object
+      required: [id, title, updated_at]
+      properties:
+        id: {type: string}
+        title: {type: string}
+        updated_at: {type: string, format: date-time}
   securitySchemes:
+    browserHistory:
+      type: apiKey
+      in: cookie
+      name: auttar_history
     adminBearer:
       type: http
       scheme: bearer
