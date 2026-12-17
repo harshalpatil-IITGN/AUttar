@@ -209,7 +209,12 @@ export class ChatPanel {
       if (this.controller !== controller) return
       const view = toView(verified) // throws if any citation fails to resolve
       this.render(question, view)
-      this.setStatus(view.path === 'CANNOT_FIND' ? STRINGS.refused : STRINGS.answered)
+      const statusText = view.language === 'hinglish'
+        ? (view.path === 'CANNOT_FIND' ? 'Is sawaal ka jawab verify nahi ho saka.' : 'Sources ke saath verified jawab neeche hai.')
+        : view.language === 'hi'
+          ? (view.path === 'CANNOT_FIND' ? '\u0907\u0938 \u092a\u094d\u0930\u0936\u094d\u0928 \u0915\u093e \u0909\u0924\u094d\u0924\u0930 \u0938\u0924\u094d\u092f\u093e\u092a\u093f\u0924 \u0928\u0939\u0940\u0902 \u0939\u094b \u0938\u0915\u093e\u0964' : '\u0938\u0924\u094d\u092f\u093e\u092a\u093f\u0924 \u0909\u0924\u094d\u0924\u0930 \u0928\u0940\u091a\u0947 \u0939\u0948\u0964')
+          : (view.path === 'CANNOT_FIND' ? 'AUttar could not verify an answer to this question.' : STRINGS.answered)
+      this.setStatus(statusText)
       this.input.value = ''
     } catch (error) {
       if (this.controller !== controller) return // a newer question took over
@@ -252,7 +257,7 @@ export class ChatPanel {
     const asked = el('div', 'message user-message')
     asked.setAttribute('role', 'group')
     asked.setAttribute('aria-label', 'Your message')
-    asked.lang = LANG_TAG[this.getConfig().locale]
+    asked.lang = LANG_TAG[view.language]
     asked.append(el('p', '', displayQuestion(question)))
     turn.append(asked)
     const block = document.createElement('div')

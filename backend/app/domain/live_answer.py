@@ -4,6 +4,7 @@ import re
 
 from backend.app.domain.live_snapshot import LiveSnapshot
 from backend.app.domain.question_topic import question_topic
+from backend.app.domain.language import detect_language
 from backend.app.guardrails.mask import MaskedInput, mask_question
 from backend.app.verify.number_lock import contains_number
 
@@ -13,9 +14,9 @@ SENTENCES = re.compile(r"(?<=[.!?])\s+|\n+")
 UNSAFE_QUOTE = re.compile(r"\b(?:ignore|password|otp|cvv|aadhaar|login|sign in|click here|"
                           r"apply now|rate|rates|fees?|charges?|interest)\b|https?://|@", re.I)
 REFUSALS = {
-    "en": "I couldn’t find a supported excerpt in the selected AU source.",
-    "hi": "चुने गए AU स्रोत में इस प्रश्न के लिए प्रमाणित अंश नहीं मिला।",
-    "hinglish": "Selected AU source mein is sawaal ke liye supported excerpt nahi mila.",
+    "en": "I could not verify an answer to this question from the indexed AU sources.",
+    "hi": "\u092e\u0948\u0902 \u0907\u0938 \u092a\u094d\u0930\u0936\u094d\u0928 \u0915\u093e \u0909\u0924\u094d\u0924\u0930 AU \u0938\u094d\u0930\u094b\u0924\u094b\u0902 \u0938\u0947 \u0938\u0924\u094d\u092f\u093e\u092a\u093f\u0924 \u0928\u0939\u0940\u0902 \u0915\u0930 \u092a\u093e\u092f\u093e\u0964",
+    "hinglish": "Main is sawaal ka jawab indexed AU sources se verify nahi kar paaya.",
 }
 
 
@@ -44,6 +45,7 @@ def answer_query(snapshot: LiveSnapshot, message: str, locale: str):
 
 
 def answer_masked_query(snapshot: LiveSnapshot, question: MaskedInput, locale: str, *, choose=None):
+    locale = detect_language(question.text, locale)
     answer = {
         "fixture": False, "verified": True, "path": "CANNOT_FIND", "language": locale,
         "claims": [], "notice": REFUSALS[locale], "confidence": 0,

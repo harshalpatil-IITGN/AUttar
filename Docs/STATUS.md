@@ -1,5 +1,15 @@
 # AUttar status
 
+- **Built** - Heuristic Hindi/Hinglish detection on masked input selects localized
+  refusal text and final widget status even with English selected. Ambiguous
+  text retains the selected locale. This does not implement translated cited
+  answers; the non-English answer path still refuses. Restrictive question forms,
+  exact phrase matching and sentence formatting remain known coverage gaps.
+  Exact citation support does not yet establish full question relevance.
+  Verification: 177 backend tests and 22 widget tests passed; both interfaces
+  passed type checks and production builds. Language detection is heuristic.
+
+
 - **Built** - Manual development checklist in
   Docs/Test_docs/AUTTAR_CRAWLED_DATA_QUESTIONS.txt contains 30 source-referenced
   questions/cases with current limitations and result fields. No sealed benchmark
