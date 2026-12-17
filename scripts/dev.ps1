@@ -2,14 +2,18 @@ param(
     [ValidateRange(1, 65535)]
     [int]$Port = 8000,
     [switch]$Ollama,
-    [switch]$Pinecone
+    [switch]$Pinecone,
+    [switch]$OpenAI
 )
 
 $ErrorActionPreference = "Stop"
 Push-Location (Split-Path -Parent $PSScriptRoot)
 $previousLoadFlag = $env:AUTTAR_LOAD_LOCAL_ENV
 $previousRetrievalProvider = $env:AUTTAR_RETRIEVAL_PROVIDER
+$previousAnswerProvider = $env:AUTTAR_ANSWER_PROVIDER
 try {
+    if ($OpenAI -and $Ollama) { throw 'Choose either -OpenAI or -Ollama.' }
+    if ($OpenAI) { $env:AUTTAR_ANSWER_PROVIDER = 'openai' }
     if ($Pinecone) { $env:AUTTAR_RETRIEVAL_PROVIDER = 'pinecone' }
     if ($Ollama) {
         $env:AUTTAR_LOAD_LOCAL_ENV = '1'
@@ -23,5 +27,6 @@ try {
 } finally {
     $env:AUTTAR_LOAD_LOCAL_ENV = $previousLoadFlag
     $env:AUTTAR_RETRIEVAL_PROVIDER = $previousRetrievalProvider
+    $env:AUTTAR_ANSWER_PROVIDER = $previousAnswerProvider
     Pop-Location
 }

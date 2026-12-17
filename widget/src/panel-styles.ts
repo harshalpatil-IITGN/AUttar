@@ -72,6 +72,7 @@ export const PANEL_STYLES = `
 }
 .notice { margin: 0; border-left: 3px solid var(--auttar-orange); padding-left: 0.625rem; }
 .claims { margin: 0; padding: 0; list-style: none; display: grid; gap: 0.75rem; }
+.claims.steps { list-style: decimal; padding-inline-start: 1.5rem; }
 .claims li { padding: 0; }
 .claims p { margin: 0; }
 .cite { margin-top: 0.375rem !important; font-size: 0.875rem; color: var(--auttar-muted); }

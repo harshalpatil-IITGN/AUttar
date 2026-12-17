@@ -1,5 +1,16 @@
 # AUttar status
 
+- **Built** - Optional OpenAI chat over the published E5 Pinecone corpus. It
+  routes public questions, drafts English/Hindi/Hinglish claims, checks exact
+  evidence and AU source IDs, and runs a relevance and entailment review before
+  reveal. Both interfaces infer language from text or Sarvam transcripts. Numeric
+  answers remain gated, and semantic review needs benchmark validation. The
+  OpenAI request and answer flow are covered by fixtures. The live Pinecone
+  application query ranked the Kids Savings Account application passage first.
+  The backend passed 186 tests, the widget passed 22 tests, and both interfaces
+  built and passed type checks. Live OpenAI answer quality and organizer project
+  access require a run with a valid OpenAI key.
+
 - **Built** - Heuristic Hindi/Hinglish detection on masked input selects localized
   refusal text and final widget status even with English selected. Ambiguous
   text retains the selected locale. This does not implement translated cited

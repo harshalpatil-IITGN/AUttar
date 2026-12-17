@@ -219,3 +219,60 @@ English information requests are currently bounded to What is/are, Tell me about
 Give me information about and the existing account inclusion forms. Numeric,
 rate/fee, eligibility, advice, transaction and non-English requests still refuse.
 This is verified excerpt retrieval, not unrestricted generative conversation.
+
+
+## OpenAI answers over the published Pinecone corpus
+
+The opt-in OpenAI backend finds evidence in the existing `banking` namespace,
+then writes and reviews cited answers in English, Hindi or Hinglish. Sarvam
+still transcribes microphone input. The full page and popup detect the language
+from the typed question or transcript without a language picker.
+
+Add these settings to your existing root `.env`. Use the full OpenAI API secret
+from the project in the organization with the organizer credits. Keep your
+existing Pinecone and optional Sarvam credentials. The environment template
+contains the setting names and valid ranges.
+
+```dotenv
+OPENAI_API_KEY=<your project API key>
+OPENAI_CHAT_MODEL=gpt-5.4-mini
+SUGGESTION_QUESTIONS=True
+RAG_TOP_K=15
+MAX_OUTPUT_TOKENS=2048
+RAG_TOP_P=1.0
+TEMPERATURE=0.2
+```
+
+Lower temperature reduces variation. A lower top-p restricts the pool of likely
+next tokens. Start by tuning temperature with top-p left at 1.0. Routing and
+review use fixed sampling settings. API access and credit balances are managed
+in the OpenAI Platform organization that owns the key.
+
+From the repository root, stop the old API on port 8010 and start this mode:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\dev.ps1 -OpenAI -Port 8010
+```
+
+In a second terminal run `cd frontend` and `npm.cmd run dev -- --mode local-api`.
+Open http://127.0.0.1:5174/. For the popup, run the same npm command in `widget`
+and open http://127.0.0.1:5173/. The Vite proxy uses port 8010 in local API mode.
+
+Try "How do I open a kids savings account at AU Bank?", "What loan options are
+available at AU Bank?", and "Debit card kya hota hai?". For the opening question,
+check that any application instructions cite the Kids Savings Account page and
+that its How to apply section supports those instructions. When suggestions are
+enabled, related questions require evidence in the cited passages. Also test an
+unrelated question and confirm it receives a refusal.
+
+The mode requires the published local passage snapshot and SQLite publication
+record. Switching the answer model requires no crawl, embedding rebuild, S3
+login or republish. A future switch to OpenAI embeddings would require embedding
+all saved chunks again and switching the query embedder and index together.
+
+The app masks sensitive input, checks each evidence quote and resolves citations
+from the local snapshot. A separate model call checks whether the cited evidence
+supports the wording and answers the question. That semantic review is fallible
+and its coverage has not been benchmarked. The mode still blocks numeric claims
+until reviewed numeric facts are connected to the verifier. Several model calls
+may be needed for a single answer. Live use consumes API and Pinecone usage.

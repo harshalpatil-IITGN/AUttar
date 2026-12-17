@@ -16,9 +16,12 @@ from .guardrails.mask import mask_question
 logger = logging.getLogger(__name__)
 
 
-def create_app(snapshot: LiveSnapshot | None = None, *, choose=None) -> FastAPI:
+def create_app(snapshot: LiveSnapshot | None = None, *, choose=None, answer_model=None) -> FastAPI:
+    if os.getenv("AUTTAR_ANSWER_PROVIDER") == "openai" and answer_model is None:
+        from .adapters.openai_chat import OpenAIChat, OpenAISettings
+        answer_model = OpenAIChat(OpenAISettings.load())
     if snapshot is None:
-        if os.getenv("AUTTAR_RETRIEVAL_PROVIDER") == "pinecone":
+        if answer_model is not None or os.getenv("AUTTAR_RETRIEVAL_PROVIDER") == "pinecone":
             from .adapters.pinecone_retrieval import PineconeSnapshot
             snapshot = PineconeSnapshot.load()
         else:
@@ -27,7 +30,7 @@ def create_app(snapshot: LiveSnapshot | None = None, *, choose=None) -> FastAPI:
             snapshot = LiveSnapshot.load(client=client)
             if client is not None:
                 choose = client.choose_excerpt
-    app = FastAPI(title="AUttar local citation smoke", openapi_url=None, docs_url=None, redoc_url=None)
+    app = FastAPI(title="AUttar verified chat", openapi_url=None, docs_url=None, redoc_url=None)
     from .speech import install_speech
     install_speech(app)
 
@@ -47,16 +50,21 @@ def create_app(snapshot: LiveSnapshot | None = None, *, choose=None) -> FastAPI:
         def events():
             yield sse("status", {"fixture": False, "stage": "checking_sources"})
             try:
-                answer, sources = answer_masked_query(snapshot, question, locale, choose=choose)
+                if answer_model is not None:
+                    from .domain.grounded_chat import answer_with_openai
+                    answer, sources, followups = answer_with_openai(snapshot, question, locale, answer_model)
+                else:
+                    answer, sources = answer_masked_query(snapshot, question, locale, choose=choose)
+                    followups = []
             except Exception:
                 # Provider exceptions can carry input or passage text. Emit only a fixed diagnostic.
-                logger.warning("Local answer processing failed")
+                logger.warning("Verified answer processing failed")
                 yield sse("done", {"fixture": False, "outcome": "error", "code": "answer_unavailable"})
                 return
             yield sse("status", {"fixture": False, "stage": "verified"})
             yield sse("answer", answer)
             yield sse("sources", {"fixture": False, "sources": sources})
-            yield sse("followups", {"fixture": False, "followups": []})
+            yield sse("followups", {"fixture": False, "followups": followups})
             yield sse("done", {"fixture": False, "outcome": "ok"})
 
         model = snapshot.manifest["embedding"]

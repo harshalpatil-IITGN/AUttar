@@ -128,7 +128,7 @@ export class ChatPanel {
       voiceButton.setAttribute('aria-pressed', 'true')
       this.askButton.disabled = true
       const config = this.getConfig()
-      void this.voice.record(config.apiBase, config.locale === 'hinglish' ? 'translit' : 'transcribe', text => this.setStatus(text))
+      void this.voice.record(config.apiBase, 'transcribe', text => this.setStatus(text))
         .then(text => {
           if (text !== null) {
             this.input.value = displayQuestion(text)
@@ -273,7 +273,7 @@ export class ChatPanel {
     if (view.notice) block.append(el('p', 'notice', view.notice))
 
     if (view.items.length) {
-      const list = el('ul', 'claims')
+      const list = view.path === 'GUIDE' ? el('ol', 'claims steps') : el('ul', 'claims')
       for (const item of view.items) {
         const li = el('li')
         li.append(el('p', '', item.text))
