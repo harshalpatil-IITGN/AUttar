@@ -1,5 +1,11 @@
 # AUttar status
 
+- **Built** - Manual development checklist in
+  Docs/Test_docs/AUTTAR_CRAWLED_DATA_QUESTIONS.txt contains 30 source-referenced
+  questions/cases with current limitations and result fields. No sealed benchmark
+  material was used. The checklist itself is not a claim of passing live tests.
+
+
 - **Built** - Opt-in Pinecone chat retrieves candidate IDs from the banking
   namespace and verifies exact excerpts against the published local snapshot
   before SSE reveal. Shared /v1/chat serves widget and frontend. Live English
