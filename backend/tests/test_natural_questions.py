@@ -17,6 +17,8 @@ from test_contract import assert_schema
     "Which debit card comes with this account?",
     "What debit card is included with the account?",
     "Tell me about debit card.",
+    "What is a debit card?",
+    "What are debit card?",
     "Give me information about debit card!",
     "Explain the debit card included with this account.",
     "Explain debit card provided with the account.",

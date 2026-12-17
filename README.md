@@ -185,3 +185,37 @@ Voice: hold to speak, wait for Recording, speak, then release. On the first
 permission prompt, grant access and hold again. Review the resulting transcript
 before Ask. No speech is sent when capture is cancelled or silence is detected.
 No previous sessions are stored or displayed; New chat clears the current view.
+
+
+## Pinecone-backed verified chat
+
+Start from the repository root:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\dev.ps1 -Pinecone -Port 8010
+```
+
+This opt-in mode uses the published E5 banking snapshot and its matching SQLite
+publication record. Keep data/gate3/pinecone_e5_snapshot.json and data/auttar.db
+on this machine. It uses Pinecone's hosted multilingual-e5-large query embedding;
+Ollama and AWS authentication are not needed for this mode. Credentials are loaded
+privately by the existing provider configuration. Restart after publishing a new
+snapshot. Existing local/Ollama modes remain available without Pinecone or AWS.
+
+In another terminal, `cd frontend` and `npm.cmd run dev -- --mode local-api`;
+open http://127.0.0.1:5174/. Or `cd widget` and run the same npm command for
+http://127.0.0.1:5173/. AUTTAR_WIDGET_API_PORT in local configuration is 8010.
+Stop the previous API on that port before starting the Pinecone launcher.
+
+Choose English. Ask "Tell me about debit card" or "What is a debit card?".
+Expect an excerpt with an AU source link. Open the link and compare the sentence.
+Ask an unrelated topic or a synthetic PIN: expect no supported answer and no
+sensitive digits echoed. Inspect /v1/chat in browser Network: checking_sources
+must precede verified and answer; provider failures end with answer_unavailable
+and no answer event. A sensitive question must not reach Pinecone. The quoted
+answer text comes from the validated local snapshot, never remote instructions.
+
+English information requests are currently bounded to What is/are, Tell me about,
+Give me information about and the existing account inclusion forms. Numeric,
+rate/fee, eligibility, advice, transaction and non-English requests still refuse.
+This is verified excerpt retrieval, not unrestricted generative conversation.

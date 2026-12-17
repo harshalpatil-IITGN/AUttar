@@ -1,6 +1,7 @@
 """Loopback API for a verified, extractive answer from one AU page."""
 
 import logging
+import os
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -17,11 +18,15 @@ logger = logging.getLogger(__name__)
 
 def create_app(snapshot: LiveSnapshot | None = None, *, choose=None) -> FastAPI:
     if snapshot is None:
-        settings = OllamaSettings.load()
-        client = OllamaClient(settings) if settings is not None else None
-        snapshot = LiveSnapshot.load(client=client)
-        if client is not None:
-            choose = client.choose_excerpt
+        if os.getenv("AUTTAR_RETRIEVAL_PROVIDER") == "pinecone":
+            from .adapters.pinecone_retrieval import PineconeSnapshot
+            snapshot = PineconeSnapshot.load()
+        else:
+            settings = OllamaSettings.load()
+            client = OllamaClient(settings) if settings is not None else None
+            snapshot = LiveSnapshot.load(client=client)
+            if client is not None:
+                choose = client.choose_excerpt
     app = FastAPI(title="AUttar local citation smoke", openapi_url=None, docs_url=None, redoc_url=None)
     from .speech import install_speech
     install_speech(app)

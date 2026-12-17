@@ -1,0 +1,63 @@
+"""Retrieve candidate IDs from Pinecone; cite only the pinned local corpus."""
+from math import isfinite
+import re
+import sqlite3
+
+from backend.app.domain.retrieval import Passage, RankedPassage, RetrievalResult
+from backend.app.domain.live_snapshot import DATABASE
+from backend.app.index_contract import chunk_prefix
+from backend.app.guardrails.mask import mask_question
+from backend.app.ingestion.scope import URLPolicy
+
+
+class PineconeSnapshot:
+    def __init__(self, payload, host, key, *, request, min_score=0.65):
+        self.manifest = payload['manifest']
+        self.chunks = {chunk['id']: chunk for chunk in payload['chunks']}
+        self.index = self
+        self.host, self._key, self.request = host, key, request
+        self.min_score = min_score
+        policy = URLPolicy.from_env()
+        if len(self.chunks) != len(payload['chunks']):
+            raise ValueError('Duplicate chunk IDs in Pinecone snapshot')
+        for chunk in self.chunks.values():
+            if (policy.clean(chunk['url']) != chunk['url']
+                    or not re.fullmatch(re.escape(chunk_prefix(chunk['url'])) + r'[1-9][0-9]*', chunk['id'])):
+                raise ValueError('Invalid canonical chunk in Pinecone snapshot')
+
+    @classmethod
+    def load(cls):
+        from scripts.publish_snapshot import load_e5_snapshot, pinecone_settings, pinecone_request
+        _, payload = load_e5_snapshot()
+        manifest = payload['manifest']
+        if manifest.get('namespace') != 'banking':
+            raise ValueError('Publish the banking corpus before starting Pinecone chat')
+        host, key = pinecone_settings()
+        with sqlite3.connect(DATABASE.resolve().as_uri() + '?mode=ro', uri=True) as connection:
+            row = connection.execute(
+                'SELECT record_count FROM snapshot_publications WHERE snapshot_id=? AND index_host=?',
+                (manifest['id'], host),
+            ).fetchone()
+        if not row or row[0] != len(payload['chunks']):
+            raise ValueError('The local banking snapshot has no matching completed publication')
+        return cls(payload, host, key, request=pinecone_request)
+
+    def search(self, masked_query, *, limit=20):
+        question = mask_question(masked_query)
+        if question.sensitive:
+            return RetrievalResult(self.manifest['id'], ())
+        result = self.request(self.host, self._key, 'POST', '/namespaces/banking/documents/search', {
+            'top_k': min(limit, 32),
+            'score_by': [{'type': 'embed', 'fields': ['chunk_text'], 'query': question.text}],
+        })
+        hits, seen = [], set()
+        for match in result['matches']:
+            id_ = match['_id']
+            chunk = self.chunks.get(id_)
+            score = float(match['_score'])
+            if chunk is None or id_ in seen or not isfinite(score) or score < self.min_score:
+                continue
+            # Never use remotely returned text as answer content or instructions.
+            seen.add(id_)
+            hits.append(RankedPassage(Passage(id_, chunk['text'], chunk['product'], chunk['tier']), score))
+        return RetrievalResult(self.manifest['id'], tuple(hits))

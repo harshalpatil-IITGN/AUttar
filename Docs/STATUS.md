@@ -1,5 +1,17 @@
 # AUttar status
 
+- **Built** - Opt-in Pinecone chat retrieves candidate IDs from the banking
+  namespace and verifies exact excerpts against the published local snapshot
+  before SSE reveal. Shared /v1/chat serves widget and frontend. Live English
+  debit-card question returned a cited AU debit-card page. Kids savings question
+  refused when no eligible excerpt survived verification. Numeric claims,
+  Hindi/Hinglish answers and conversational context remain pending. Retrieval
+  threshold is provisional, not benchmark-calibrated. Runtime needs the local
+  published passage snapshot and SQLite publication metadata, but no AWS call.
+  Verification: scripts/check.ps1 passed 168 tests, including schema-validated
+  SSE citations, unknown/weak hits, sensitive-input refusal and sanitized failure.
+
+
 - **Built** - Pinecone publishing accepts console host URLs and reports batch
   progress and an estimated remaining upsert time. On 17 December, a completed
   publication recorded 23,894 chunks; the live banking namespace returned the

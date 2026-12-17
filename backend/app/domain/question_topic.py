@@ -5,6 +5,7 @@ import re
 TOPIC = r"(?P<topic>[a-z][a-z -]{2,70}?)"
 QUESTION_FORMS = tuple(re.compile(pattern + r"[?.!]?", re.I) for pattern in (
     r"what does au say about " + TOPIC,
+    r"what (?:is|are) (?:a |an |the )?" + TOPIC,
     r"(?:tell me|give me information) about " + TOPIC,
     r"(?:which|what) " + TOPIC + r" (?:comes|come|is included|are included) with (?:this|the) account",
     r"explain (?:the )?" + TOPIC + r" (?:included with|provided with) (?:this|the) account",
