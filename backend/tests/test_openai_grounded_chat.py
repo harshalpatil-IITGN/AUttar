@@ -95,6 +95,37 @@ def test_suggestions_switch_prevents_reveal():
     assert model.calls[1][1]['suggestions'] is False
 
 
+def test_masked_duration_does_not_block_public_guidance():
+    model = FixtureModel()
+    frames = ask(model, 'Can I open an account and add my spouse after 6 months?')
+    assert frames[2]['data']['path'] == 'GUIDE'
+    assert model.calls[0][1]['question'] == 'Can I open an account and add my spouse after [MASKED] months?'
+    assert '6' not in str(model.calls)
+
+
+def test_named_vehicle_product_is_not_a_numeric_financial_claim():
+    from backend.app.domain.grounded_chat import safe_output
+    assert safe_output('AU offers a Two-Wheeler Loan.', 650, 'en')
+    assert not safe_output('Two-Wheeler Loan has two percent interest.', 650, 'en')
+
+
+def test_unsupported_companion_does_not_discard_reviewed_claim():
+    class PartialModel(FixtureModel):
+        def complete(self, prompt, data, output, **kwargs):
+            result = super().complete(prompt, data, output, **kwargs)
+            if output is Review:
+                return Review(
+                    answer_supported=all('AU app ' not in claim['text'] for claim in data['claims']),
+                    followups_supported=True)
+            return result
+
+    model = PartialModel()
+    model.responses[Draft].claims.append(
+        model.responses[Draft].claims[0].model_copy(update={'text': 'AU app se apply karein.'}))
+    answer = ask(model)[2]['data']
+    assert answer['claims'] == [{'text': HINGLISH_ANSWER, 'source_ids': [CHUNK_ID]}]
+
+
 @pytest.mark.parametrize('count, expected', [(0, 0), (1, 1), (4, 4)])
 def test_suggestion_count_limits_verified_results(count, expected):
     model = FixtureModel()

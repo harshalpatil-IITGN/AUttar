@@ -1,5 +1,16 @@
 # AUttar status
 
+- **Built** - Organic-question recovery masks incidental digits before public
+  guidance, retains credential-topic blocking, reviews companion claims
+  independently before a final combined review, and permits the Two-Wheeler
+  product name through the numeric gate. A failed answer can reformulate searches
+  once against the same published corpus. Compound requests must identify
+  unsupported steps. A final subtask fallback labels the result as partial and
+  does not imply that the full requested sequence is supported. Recovery
+  increases provider calls and latency. Live English loan overview checks
+  returned cited products and suggestions; Hinglish loan results remained
+  narrower. Account conversion timing is not established by these checks.
+
 - **Built** - Full-page chat saves completed turns to SQLite in anonymous
   browser-owned sessions. The sidebar lists, restores and deletes conversations.
   Sensitive flagged questions are omitted. The cookie is HttpOnly and history
