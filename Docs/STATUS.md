@@ -1,5 +1,9 @@
 # AUttar status
 
+- **Planned** - OPENAI_EMBEDDING_MODEL is documented as a future setting. The
+  existing Pinecone retrieval and ingestion use multilingual-e5-large; OpenAI
+  embedding generation, an isolated index and migration are not implemented.
+
 - **Built** - Optional OpenAI chat over the published E5 Pinecone corpus. It
   routes public questions, drafts English/Hindi/Hinglish claims, checks exact
   evidence and AU source IDs, and runs a relevance and entailment review before
