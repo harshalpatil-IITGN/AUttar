@@ -56,8 +56,8 @@ const TEMPLATE = `
     </div>
     <button type="button" class="close"></button>
   </header>
+  <p class="status" role="status" aria-live="polite"></p>
   <div class="body">
-    <p class="status" role="status" aria-live="polite"></p>
     <div class="result" aria-live="polite"></div>
     <div class="retry-row" hidden><button type="button" class="retry secondary"></button></div>
   </div>
@@ -285,7 +285,7 @@ export class ChatPanel {
     if (view.fixture) {
       block.append(el('span', 'tag', STRINGS.fixture))
     }
-    if (view.notice) block.append(el('p', 'notice', view.notice))
+    if (view.notice) block.append(el('p', 'notice', view.notice.replace(/indexed AU (?:pages|sources)/gi, 'AU pages')))
 
     if (view.items.length) {
       const list = view.path === 'GUIDE' ? el('ol', 'claims steps') : el('ul', 'claims')

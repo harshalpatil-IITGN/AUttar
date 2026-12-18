@@ -57,6 +57,11 @@ The OpenAI embedding setting is reserved for a future integration. Existing Pine
 
 ## Windows local setup
 
+For the AWS demo, use the [deployment runbook](Docs/AWS_DEPLOYMENT.md) to
+build a release archive, deploy on the team EC2 instance with HTTPS, and run
+the concurrency smoke check. The [manual evaluation sheet](Docs/Test_docs/AUTTAR_MANUAL_EVAL_50.csv)
+contains fifty customer questions and their intended behavior.
+
 Install Python 3.11 or newer, Node.js 22.12 or newer and Git. In PowerShell, from the repository root:
 
 ```powershell

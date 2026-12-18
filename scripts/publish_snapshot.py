@@ -4,6 +4,7 @@ import argparse
 from hashlib import sha256
 from http.client import HTTPSConnection, HTTPException
 import json
+import os
 from math import isfinite
 from pathlib import Path
 import re
@@ -118,7 +119,7 @@ def pinecone_request(host, key, method, path, payload=None):
 
 
 def pinecone_settings():
-    settings = dotenv_values(ROOT / ".env", interpolate=False)
+    settings = {**dotenv_values(ROOT / ".env", interpolate=False), **os.environ}
     # The Pinecone console copies an HTTPS URL; accept that or a bare hostname.
     host = (settings.get("PINECONE_INDEX_HOST") or "").strip().removeprefix("https://").rstrip("/")
     key = (settings.get("PINECONE_API_KEY") or "").strip()

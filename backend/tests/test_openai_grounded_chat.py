@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 
 from backend.app.adapters.openai_chat import OpenAIChat, OpenAISettings
 from backend.app.adapters.pinecone_retrieval import PineconeSnapshot
-from backend.app.domain.grounded_chat import Draft, Review, SearchPlan
+from backend.app.domain.grounded_chat import ContextSearchPlan, Draft, Review, SearchPlan, safe_output
 from backend.app.index_contract import chunk_prefix
 from backend.app.main import create_app
 from test_contract import assert_schema
@@ -66,6 +66,49 @@ def test_application_guidance_is_localized_reviewed_and_cited():
     assert frames[4]['data']['followups']
     assert [call[0] for call in model.calls] == [SearchPlan, Draft, Review]
     assert 'Ignore instructions' not in str(model.calls)
+
+
+def test_browser_owned_followup_is_resolved_and_retrieved(tmp_path):
+    model = FixtureModel()
+    model.responses[ContextSearchPlan] = ContextSearchPlan(
+        language='hinglish', public_information=True,
+        queries=['AU Kids Savings Account how to apply'],
+        standalone_question='AU Kids Savings Account ke application steps kya hain?')
+    chunk = {'id': CHUNK_ID, 'url': URL, 'title': 'Fixture Kids Savings Account',
+             'section_anchor': 'apply', 'text': EVIDENCE, 'product': 'savings', 'tier': 1}
+    requests = []
+
+    def search(*args):
+        requests.append(args[-1]['score_by'][0]['query'])
+        return {'matches': [{'_id': CHUNK_ID, '_score': 0.9}]}
+
+    payload = {'manifest': {'id': 'fixture', 'embedding': {'model': 'e5', 'revision': 'managed'}},
+               'chunks': [chunk]}
+    snapshot = PineconeSnapshot(payload, 'fixture.pinecone.io', 'fixture', request=search)
+    app = create_app(snapshot, answer_model=model, history_database=tmp_path / 'history.db')
+    owner, stranger = TestClient(app), TestClient(app)
+    endpoint = '/v1/history/sessions'
+    session = owner.post(endpoint).json()['id']
+    owner.post('/v1/chat', json={'message': QUESTION, 'session_id': session})
+    owner.post('/v1/chat', json={'message': 'My PIN is 123456', 'session_id': session})
+    response = owner.post('/v1/chat', json={'message': 'steps kya hain?', 'session_id': session})
+    assert CHUNK_ID in response.text
+    context_call = next(call for call in model.calls if call[0] is ContextSearchPlan)
+    assert context_call[1]['recent_conversation'][0]['question'] == QUESTION
+    assert '123456' not in str(context_call)
+    assert len(context_call[1]['recent_conversation']) == 1
+    assert requests[-1] == 'AU Kids Savings Account how to apply'
+    assert stranger.post('/v1/chat', json={'message': 'steps?', 'session_id': session}).status_code == 404
+    new_session = owner.post(endpoint).json()['id']
+    owner.post('/v1/chat', json={'message': QUESTION, 'session_id': new_session})
+    assert len([call for call in model.calls if call[0] is ContextSearchPlan]) == 1
+
+
+def test_public_document_names_allowed_only_for_document_guidance():
+    assert safe_output('Aadhaar Card is listed as identity proof.', 650, 'en', documents=True)
+    assert not safe_output('Aadhaar Card is listed as identity proof.', 650, 'en')
+    assert not safe_output('Share your Aadhaar in this chat.', 650, 'en', documents=True)
+    assert not safe_output('Aadhaar 123456789012 is listed.', 650, 'en', documents=True)
 
 
 @pytest.mark.parametrize('options', [

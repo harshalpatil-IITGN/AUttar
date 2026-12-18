@@ -39,7 +39,9 @@ export const PANEL_STYLES = `
 .panel header button:focus-visible { outline-color: #ffd27a; }
 
 .body { flex: 1; overflow-y: auto; padding: 1rem; display: grid; gap: 0.75rem; align-content: start; background: #faf7fb; }
-.status { margin: 0; color: var(--auttar-muted); font-size: 0.9375rem; min-height: 1.5em; }
+.status { flex-shrink: 0; margin: 0; padding: 0.625rem 1rem; color: var(--auttar-muted); font-size: 0.9375rem; min-height: 1.5em; background: #fff; border-bottom: 1px solid #e7ddec; }
+.status:empty { display: none; }
+.fullpage .status { padding-inline: max(24px, calc((100% - 860px)/2)); }
 .status[data-busy="true"]::before {
   content: "";
   display: inline-block;
@@ -71,7 +73,7 @@ export const PANEL_STYLES = `
   padding: 0 0.375rem;
 }
 .notice { margin: 0; border-left: 3px solid var(--auttar-orange); padding-left: 0.625rem; }
-.claims { margin: 0; padding: 0; list-style: none; display: grid; gap: 0.75rem; }
+.claims { margin: 0; padding: 0; list-style: none; display: grid; gap: 0.875rem; line-height: 1.55; }
 .claims.steps { list-style: decimal; padding-inline-start: 1.5rem; }
 .claims li { padding: 0; }
 .claims p { margin: 0; }

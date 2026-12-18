@@ -67,7 +67,9 @@ def create_app(snapshot: LiveSnapshot | None = None, *, choose=None, answer_mode
             try:
                 if answer_model is not None:
                     from .domain.grounded_chat import answer_with_openai
-                    answer, sources, followups = answer_with_openai(snapshot, question, locale, answer_model)
+                    context = history.recent_context(owner, session_id) if history and session_id else []
+                    answer, sources, followups = answer_with_openai(
+                        snapshot, question, locale, answer_model, context=context)
                 else:
                     answer, sources = answer_masked_query(snapshot, question, locale, choose=choose)
                     followups = []

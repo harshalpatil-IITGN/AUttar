@@ -1,5 +1,22 @@
 # AUttar status
 
+- **Built** - Full-page OpenAI chat resolves follow-up references from the
+  most recent four owned conversation turns within 30 minutes. Previous turns
+  are reference context only. New claims need fresh retrieval and verification.
+  Public Aadhaar document names can pass the document-checklist output guard
+  with sensitive values and solicitation still blocked. The drafting prompt
+  requests distinct explanatory claims. Status feedback now remains above the
+  scrolling messages and refusal text refers to AU pages. Live KYC checklist
+  and follow-up smoke questions returned cited answers.
+- **Built** - AWS demo packaging exports the published public E5 snapshot and
+  matching publication metadata into a fresh SQLite database, without local
+  conversations. Nginx/systemd configurations, HTTPS deployment instructions,
+  budget estimates and a small concurrency smoke script are prepared.
+  The production AWS instance is not deployed or load-tested yet.
+- **Built** - A 50-prompt manual development/demo evaluation sheet and scoring
+  method cover the challenge scenarios. All score fields remain empty.
+  Independent held-out evaluation remains pending.
+
 - **Built** - Organic-question recovery masks incidental digits before public
   guidance, retains credential-topic blocking, reviews companion claims
   independently before a final combined review, and permits the Two-Wheeler

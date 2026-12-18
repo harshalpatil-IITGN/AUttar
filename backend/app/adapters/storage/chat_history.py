@@ -120,6 +120,32 @@ class ChatHistory:
             return db.execute('SELECT 1 FROM sessions WHERE user_id = ? AND id = ?',
                               (owner, session_id)).fetchone() is not None
 
+    def recent_context(self, owner, session_id):
+        """Return bounded, browser-owned context for reference resolution."""
+        from backend.app.guardrails.mask import mask_question
+
+        cutoff = (now_utc() - timedelta(minutes=30)).isoformat()
+        with self.connection() as db:
+            rows = db.execute(
+                """SELECT i.masked_question, i.verified_answer_json
+                   FROM interactions i JOIN sessions s ON s.id = i.session_id
+                   WHERE s.user_id = ? AND s.id = ? AND i.created_at >= ?
+                   ORDER BY i.created_at DESC, i.id DESC LIMIT 4""",
+                (owner, session_id, cutoff)).fetchall()
+        context = []
+        for row in reversed(rows):
+            question = mask_question(row['masked_question'])
+            if question.sensitive or row['masked_question'] == '[Sensitive question omitted]':
+                continue
+            answer = json.loads(row['verified_answer_json'])
+            claims = []
+            for claim in answer.get('claims', [])[:4]:
+                masked = mask_question(claim['text'])
+                if not masked.sensitive:
+                    claims.append(masked.text[:350])
+            context.append({'question': question.text[:600], 'claims': claims})
+        return context
+
     def delete(self, owner, session_id):
         with self.connection() as db:
             return db.execute('DELETE FROM sessions WHERE user_id = ? AND id = ?',
