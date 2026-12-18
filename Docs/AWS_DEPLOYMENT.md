@@ -91,13 +91,14 @@ deploy this version.
 
 ```powershell
 Set-Location 'E:\Hackathons\AU-Saarthi'
-.\scripts\check.ps1
-npm.cmd --prefix widget ci
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\check.ps1
+npm.cmd --prefix widget install --no-audit --no-fund
 npm.cmd --prefix frontend run build
 npm.cmd --prefix widget run build -- --base /widget/
 .\.venv\Scripts\python.exe -B -m scripts.prepare_deployment
-Get-Item .\data\deploy\auttar-demo.zip
-Get-FileHash .\data\deploy\auttar-demo.zip -Algorithm SHA256
+$Release = Get-ChildItem .\data\deploy\auttar-demo-*.zip | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+$Release.FullName
+Get-FileHash -LiteralPath $Release.FullName -Algorithm SHA256
 ```
 
 The resulting ignored archive contains allowed application source, static
@@ -107,7 +108,60 @@ database, personal AWS configuration and environment secrets are excluded.
 Keep the archive private and transfer it over SSH. The original snapshot
 remains in team S3 for recovery. Save the release commit and archive SHA-256.
 
+Run each command separately and stop if one fails. On Windows, close the
+widget/frontend Vite terminals with Ctrl+C before dependency installation.
+If npm reports EPERM on a native .node file, another process or security
+software may be holding it. Close the relevant Vite processes and retry the
+install. Avoid npm ci while those servers are running because it first removes
+node_modules. If the Python checks show errors, run
+`.\.venv\Scripts\python.exe -B -m pytest backend/tests -x -q --tb=short`
+and inspect the first error before packaging.
+
 ## 3. Launch EC2 in the team AWS account
+
+### Database choice and required action
+
+For the single-instance submission demo, retain SQLite on the instance's
+encrypted EBS volume. The release preparation script creates a new
+`data/auttar.db` containing the matching Pinecone publication records only.
+It does not copy the Windows database's chat history or crawler data. When
+the API starts, it adds its chat tables to that new database. No separate
+database service, Supabase project, or database credentials are needed for
+this deployment. Check that EC2 has a persistent encrypted root volume and
+follow the install commands in section 4. Removing the instance/root volume
+can remove its conversations.
+
+Before a replacement or upgrade, back up the SQLite database using SQLite's
+online backup API. From the Ubuntu SSH session:
+
+```bash
+sudo install -d -o auttar -g auttar -m 700 /opt/auttar/backups
+sudo -u auttar /opt/auttar/.venv/bin/python -c "import sqlite3; s=sqlite3.connect('/opt/auttar/data/auttar.db'); d=sqlite3.connect('/opt/auttar/backups/pre-update.db'); s.backup(d); d.close(); s.close()"
+```
+
+Treat the backup as sensitive because it contains chat history. Protect and
+retain or delete it according to the team's approved policy. An EBS snapshot
+and restoration procedure should be tested before relying on it for recovery.
+Avoid overwriting the running database with the clean release database during
+an update. S3 snapshots hold the source corpus and do not automatically contain
+the latest SQLite conversations.
+
+For multiple application instances, the recommended AWS-native next step is
+DynamoDB on-demand for browser-owned sessions and messages, with separate
+environment tables, restricted IAM, server-side encryption, 90-day expiry,
+and a tested backup/restore policy. AWS credits may cover eligible usage.
+The API currently uses SQLite directly, so creating a DynamoDB table alone
+does not connect it. Implement and test a storage adapter, migrate only the
+records approved for retention, and verify owner isolation, deletion,
+concurrent writes and rollback before moving traffic. Keep publication
+metadata and snapshot versions consistent during refresh. DynamoDB TTL
+deletion is asynchronous, so reads must also enforce expiration. See
+[DynamoDB on-demand pricing](https://aws.amazon.com/dynamodb/pricing/),
+[TTL behavior](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/TTL.html),
+and [expired-item read guidance](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/ttl-expired-items.html).
+Supabase/Postgres is an alternative when relational queries are needed, but
+would add a separate service account, integration and potentially separate
+billing. The current app has no production adapter for either option.
 
 1. Open AWS Console in the competition account, choose Mumbai, and navigate to
    EC2 → Launch instance. Name it `auttar-demo`.
@@ -143,7 +197,7 @@ console at first connection.
 ```powershell
 $ServerIp = 'YOUR_ELASTIC_OR_PUBLIC_IP'
 $KeyFile = 'C:\path\to\auttar-ec2.pem'
-scp -i $KeyFile .\data\deploy\auttar-demo.zip "ubuntu@${ServerIp}:/home/ubuntu/auttar-demo.zip"
+scp -i $KeyFile $Release.FullName "ubuntu@${ServerIp}:/home/ubuntu/auttar-demo.zip"
 ssh -i $KeyFile "ubuntu@$ServerIp"
 ```
 

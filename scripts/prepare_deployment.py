@@ -4,6 +4,7 @@ from contextlib import closing
 from pathlib import Path
 import sqlite3
 from tempfile import TemporaryDirectory
+from uuid import uuid4
 from zipfile import ZIP_DEFLATED, ZipFile
 
 from backend.app.domain.live_snapshot import ROOT, DATABASE
@@ -58,9 +59,10 @@ def main():
                 if path.is_file():
                     archive.write(path, path.relative_to(ROOT).as_posix())
             archive.write(db_path, 'data/auttar.db')
-        archive_path.replace(destination / 'auttar-demo.zip')
+        release = destination / f'auttar-demo-{uuid4().hex}.zip'
+        archive_path.replace(release)
     print(f'Packed {len(snapshot["chunks"])} source passages and a fresh publication database.')
-    print('Release: data/deploy/auttar-demo.zip')
+    print(f'Release: {release}')
 
 
 if __name__ == '__main__':
