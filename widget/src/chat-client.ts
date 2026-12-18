@@ -202,6 +202,30 @@ export function sourceHref(source: Source): string | null {
   return url.href
 }
 
+/** Collect one link per page or PDF while retaining each claim's source numbers. */
+export function groupCitations(items: CitedItem[]) {
+  const byPage = new Map<string, { number: number; title: string; href: string }>()
+  const references = items.map((item) => {
+    const numbers = item.sources.map((source) => {
+      const href = sourceHref(source)
+      if (!href) throw new ChatError('unsafe_source_url')
+      const page = new URL(href)
+      page.hash = ''
+      const existing = byPage.get(page.href)
+      if (existing) {
+        // Different sections of the same document share the canonical page link.
+        if (existing.href !== href) existing.href = page.href
+        return existing.number
+      }
+      const citation = { number: byPage.size + 1, title: source.title, href }
+      byPage.set(page.href, citation)
+      return citation.number
+    })
+    return [...new Set(numbers)]
+  })
+  return { sources: [...byPage.values()], references }
+}
+
 // ---- Runtime shape checks -------------------------------------------------
 // TypeScript types vanish at runtime, so we check each event's shape before
 // trusting it. A malformed event fails the request rather than half-rendering.

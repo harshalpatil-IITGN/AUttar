@@ -2,6 +2,21 @@
 
 AUttar is a conversational search prototype for AU Small Finance Bank's public website. It searches approved AU content and returns verified answers with source links in English, Hindi and Hinglish. Voice input is optional. Questions requiring account access, transactions or unsupported claims are refused.
 
+## What AUttar can do
+
+- Explain public products, eligibility, documents, service processes and published banking information when the retrieved AU evidence supports them.
+- Answer natural-language English, Hindi and Hinglish questions, accept optional push-to-talk input, and suggest related questions with evidence.
+- Guide customers to relevant official AU pages or support channels and respond to contextual follow-ups in the full-page conversation.
+- Show citations once per distinct AU page or PDF for each answer. Numbered references identify the sources of individual statements when several documents are cited.
+- Save masked completed conversations for the same browser, with a 90-day retention window and a delete option.
+
+## What AUttar cannot do
+
+- Access a customer's bank account or answer personal requests such as "How much balance is there in my savings account?"
+- Automatically carry out transfers, open or close accounts, change nominees, block cards, submit applications or perform other banking transactions. It can provide documented instructions and page links for the customer to act through official channels.
+- Sign in on a customer's behalf, collect banking credentials or provide personalized financial advice, guaranteed approvals or invented rates and charges.
+- Guarantee coverage, perfect accuracy or real-time freshness across the entire AU site. It relies on its approved published snapshot and may return partial answers or a refusal when the evidence is insufficient.
+
 ## User flow
 
 ```mermaid
@@ -59,7 +74,7 @@ The OpenAI embedding setting is reserved for a future integration. Existing Pine
 
 For the AWS demo, use the [deployment runbook](Docs/AWS_DEPLOYMENT.md) to
 build a release archive, deploy on the team EC2 instance with HTTPS, and run
-the concurrency smoke check. The [manual evaluation sheet](Docs/Test_docs/AUTTAR_MANUAL_EVAL_50.csv)
+the concurrency smoke check. For subsequent releases, follow [future live updates](Docs/LIVE_UPDATES.md) to compare the candidate against deployed files, back up and update safely. The [manual evaluation sheet](Docs/Test_docs/AUTTAR_MANUAL_EVAL_50.csv)
 contains fifty customer questions and their intended behavior.
 
 Install Python 3.11 or newer, Node.js 22.12 or newer and Git. In PowerShell, from the repository root:
@@ -158,3 +173,24 @@ npm.cmd --prefix frontend run build
 ```
 
 Try the questions in Docs/Test_docs/AUTTAR_CRAWLED_DATA_QUESTIONS.txt and inspect each citation. The mock API can be started with scripts/mock.ps1 for fixture-only testing.
+
+## 7. Expected deliverables
+
+| Deliverable | Current state |
+| --- | --- |
+| Working demo | [Full-page assistant](https://13.127.175.156/) and [embeddable widget demo](https://13.127.175.156/widget/) |
+| Source and setup/deployment instructions | Delivered in this repository and the AWS runbook |
+| Widget/SDK or equivalent | Web component and integration guide delivered |
+| Architecture, data flow and technology stack | Documented above and in the deployment runbook |
+| Ingestion and refresh approach | Operator-driven crawl and publication delivered; daily scheduling and admin controls pending |
+| API and integration docs | [OpenAPI](contracts/openapi.yaml) and [widget guide](widget/README.md) |
+| Evaluation dataset and method | [50-question development set](Docs/Test_docs/AUTTAR_MANUAL_EVAL_50.csv) and [scoring methodology](Docs/Test_docs/MANUAL_EVAL_METHOD.md) |
+| Accuracy, safety, latency, scalability and cost results | [Partial measured evaluation](eval/RESULTS_2026-12-18.md); broader evaluation and actual cost measurements pending |
+| Load and concurrency | Three simultaneous requests completed in each of two smoke batches; sustained load evaluation pending |
+| Threat model and adversarial report | Implemented guardrail tests; formal threat model and independent red-team report pending |
+| Monitoring and operational approach | Runbook, service health and sanitized diagnostics; dashboards and alarm validation pending |
+| Known limitations and improvements | Documented in the audits below |
+| Recorded demonstration | Submission recording pending verification |
+| Final presentation and live demonstration | Live demo available; final presentation pending confirmation |
+
+The full brief-based audit is available in [expected deliverables](Docs/project_audit/EXPECTED_DELIVERABLES.md), [production readiness](Docs/project_audit/PRODUCTION_READINESS.md), [integration](Docs/project_audit/INTEGRATION.md) and [minimum functional expectations](Docs/project_audit/MINIMUM_FUNCTIONAL_EXPECTATIONS.md).

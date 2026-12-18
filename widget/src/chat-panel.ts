@@ -6,7 +6,7 @@
 // as an attribute value, never as HTML, so a fixture (or a crawled page) can't
 // inject markup or scripts into the widget.
 
-import { ChatError, collectVerified, savedTurn, sourceHref, streamChat, toView, type AnswerView } from './chat-client'
+import { ChatError, collectVerified, groupCitations, savedTurn, streamChat, toView, type AnswerView } from './chat-client'
 import { PANEL_STYLES } from './panel-styles'
 import { VoiceInput } from './voice'
 import type { AnswerPath, Locale } from './types'
@@ -289,22 +289,28 @@ export class ChatPanel {
 
     if (view.items.length) {
       const list = view.path === 'GUIDE' ? el('ol', 'claims steps') : el('ul', 'claims')
-      for (const item of view.items) {
+      const { sources, references } = groupCitations(view.items)
+      for (const [index, item] of view.items.entries()) {
         const li = el('li')
-        li.append(el('p', '', item.text))
-        const cite = el('p', 'cite', item.sources.length > 1 ? STRINGS.sourcesPrefix : STRINGS.sourcePrefix)
-        item.sources.forEach((source, index) => {
-          if (index > 0) cite.append(', ')
-          const link = el('a', '', source.title) // the page title is the link text
-          link.setAttribute('href', sourceHref(source)!)
-          link.setAttribute('target', '_blank')
-          link.setAttribute('rel', 'noopener noreferrer')
-          cite.append(link)
-        })
-        li.append(cite)
+        const claim = el('p', '', item.text)
+        if (sources.length > 1) {
+          claim.append(' ', el('sup', 'citation-reference', `[${references[index].join(', ')}]`))
+        }
+        li.append(claim)
         list.append(li)
       }
       block.append(list)
+      const cite = el('div', 'cite', sources.length > 1 ? STRINGS.sourcesPrefix : STRINGS.sourcePrefix)
+      for (const source of sources) {
+        const line = el('p', '', sources.length > 1 ? `[${source.number}] ` : '')
+        const link = el('a', '', source.title)
+        link.setAttribute('href', source.href)
+        link.setAttribute('target', '_blank')
+        link.setAttribute('rel', 'noopener noreferrer')
+        line.append(link)
+        cite.append(line)
+      }
+      block.append(cite)
     }
 
     if (view.followups.length) {

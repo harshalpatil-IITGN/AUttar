@@ -91,7 +91,7 @@ Attributes are read each time a question is sent, so a page can change them at a
 Safety and accessibility rules the code follows:
 
 - Nothing from the server is shown until `done` reports `ok`. An error outcome, a dropped connection, Cancel, a malformed event, an answer not marked `verified`, a claim whose source ID has no matching source record, or a non-https source URL all discard the whole answer and offer **Try again**.
-- Server text is set with `textContent`, never as HTML. Source links use the page title as link text and jump to the cited section (`#section_anchor`).
+- Server text is set with `textContent`, never as HTML. Each distinct page or PDF appears once in the source list beneath the answer. With multiple sources, numbered references connect the statements to their source links. A shared section anchor is retained when all citations for that page point to the same section; citations to different sections use the full page URL.
 - A refusal (`CANNOT_FIND`) shows its notice and never shows source links.
 - Keyboard: Tab reaches the launcher, Enter opens the panel and focuses the question box, Enter asks, Tab reaches Cancel while a question is in flight, Escape closes the panel and returns focus to the launcher. Focus never drops to the page when a button hides or disables.
 - Screen readers: the status line is `role="status"` (polite live region) and the answer area is `aria-live="polite"`. The answer carries `lang` (`en`, `hi`, or `hi-Latn` for Hinglish).

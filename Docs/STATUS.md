@@ -1,5 +1,21 @@
 # AUttar status
 
+- **Built** - Shared chat rendering groups citations by page/PDF URL, with
+  numbered claim references for multiple sources and one link per distinct
+  source after the answer. Two citation grouping regressions passed, alongside
+  all 24 widget and 199 backend tests. Both production builds and widget type
+  checks passed. The citation change is built locally and awaits live update.
+- **Built** - Harshal confirmed the AWS HTTPS demo and certificate renewal
+  dry-run. Two live batches of three public requests completed (6/6). Median
+  verified-answer latency was 9.108 seconds, above the 3-second target. The
+  multilingual product-definition sample revealed a Hindi relevance failure
+  and incomplete English/Hinglish answers. See
+  [measured results](../eval/RESULTS_2026-12-18.md) for the sample and limitations.
+- **Built** - Brief-based audits, deliverable inventory and live release
+  comparison/backup/update instructions are available in project_audit and
+  LIVE_UPDATES.md. Independent human evaluation, sustained load, automatic
+  refresh, horizontal scaling and production monitoring remain pending.
+
 - **Built** - Full-page OpenAI chat resolves follow-up references from the
   most recent four owned conversation turns within 30 minutes. Previous turns
   are reference context only. New claims need fresh retrieval and verification.
