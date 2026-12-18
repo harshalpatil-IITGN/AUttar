@@ -95,6 +95,38 @@ Keep your existing .env if already configured. Fill secrets locally and never co
 
 In .env set OPENAI_API_KEY, OPENAI_CHAT_MODEL, PINECONE_API_KEY and PINECONE_INDEX_HOST to your own values. Set AUTTAR_BASE_URL and AUTTAR_ALLOWED_HOSTS for the approved AU domains. The server requires data/auttar.db and the local published Pinecone E5 snapshot with a matching publication record. Copying only the snapshot JSON does not recreate that database record. Publish the approved banking corpus from the machine holding the crawl database using scripts/crawl.ps1 publish. AWS credentials and AUTTAR_S3_BUCKET are needed for S3 publishing, not for answering from an already published local snapshot.
 
+#### Add dedicated public procedure guides
+
+The wider banking scope includes selected service articles under `/blogs/` in
+`config/crawl_scope.yaml`. AUttar searches the pinned page titles and URL paths
+for the requested action and service before drafting from the matching article's
+passages. For example, a general credit-card cancellation question should cite
+the dedicated cancellation guide when it is published. Named card rules remain
+specific to their own product. The existing December 17 snapshot contained no
+blog chunks, so updating backend code alone cannot provide those passages.
+
+Once the added blog scope is approved, run these commands from the repo root
+on the existing ingestion machine. They reuse the sitemap inventory and crawl
+database. Stop the local backend before publishing so it can be restarted with
+the matching new snapshot.
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\crawl.ps1 plan -AllBanking -Scope /blogs
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\crawl.ps1 run -AllBanking -Scope /blogs
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\crawl.ps1 report
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\crawl.ps1 publish
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\dev.ps1 -OpenAI -Port 8010
+```
+
+Inspect the crawl report before publishing. For a first targeted run, use
+`-Scope /blogs/how-to-cancel-a-credit-card` in place of `/blogs` for the plan
+and run commands. Existing banking records are retained by the publication
+process, and changes use stable chunk IDs. Test a generic cancellation question,
+a CheQ-specific question and a card-blocking question separately. Inspect the
+source links and the applicable scope of the answers. For EC2, activate the new
+snapshot and its publication metadata together as described in
+[future live updates](Docs/LIVE_UPDATES.md).
+
 ```dotenv
 AUTTAR_MODE=local
 OPENAI_CHAT_MODEL=gpt-5.4-mini

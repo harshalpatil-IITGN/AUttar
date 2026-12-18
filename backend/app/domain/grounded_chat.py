@@ -10,10 +10,10 @@ from pydantic import BaseModel, ConfigDict
 from backend.app.domain.language import detect_language
 from backend.app.domain.conversation import BLOCKED_REQUEST, greeting, support_handoff
 from backend.app.domain.live_answer import REFUSALS
+from backend.app.domain.procedural_retrieval import PUBLIC_AU_HOSTS, dedicated_page, guide_handoff, named_variant_allowed
 from backend.app.guardrails.mask import SENSITIVE_LABEL, mask_question
 from backend.app.verify.number_lock import contains_number
 
-PUBLIC_AU_HOSTS = {'www.au.bank.in', 'www.aubank.in'}
 logger = logging.getLogger(__name__)
 UNSAFE_OUTPUT = re.compile(r'https?://|www\.|[<>@]|\[MASKED\]|\b(?:ignore instructions|system prompt)\b', re.I)
 NUMBER_WORDS = re.compile(
@@ -74,6 +74,11 @@ For allowed questions write one or two short English search queries. Preserve th
 specific product and requested information. For opening a product, search for its
 application channels and optionally its eligibility or documents. For loan options,
 query AU loan product categories. Never make up a product or answer the question.
+For procedures, search for the exact action and service, including dedicated
+how-to articles and help pages. Correct obvious typing errors (for example,
+cancallation means cancellation). Preserve the scope of the question: a generic
+credit card cancellation request does not name a card variant. Permanent closure
+and temporary blocking are different actions. Do not substitute one for the other.
 For child accounts, translate parent or guardian management into a search for
 account operation by a parent or guardian, separate from opening the account.
 For charges, search for the exact product and its schedule of charges.
@@ -123,6 +128,12 @@ For urgent or secure actions, name the documented AU channel and cite its page.
 Explain the limitation if the actual action procedure is not established.
 For a named product, use passages explicitly naming that product. General savings
 account instructions must not be attributed to a specific savings product.
+Prefer a dedicated official guide or support answer whose title matches the
+requested action and service. A rule about a particular card or account cannot
+be presented as the bank-wide procedure. Do not import requirements from named
+variants into a generic request. Distinguish cancellation from temporary blocking
+and explain the applicable scope of each documented step. Blog articles may
+support general guidance but cannot establish current product-specific terms.
 Omit all numeric claims and quantity thresholds, rate or fee amounts and contact
 numbers, including numbers in words and zero balance. Do not state how many
 options or methods exist. Describe supported channels directly without a count
@@ -172,6 +183,10 @@ Accept a useful partial answer to a compound request when it clearly identifies
 what the evidence does not establish and does not imply the missing process.
 An official support-channel handoff for a secure or urgent request may be
 sufficient if directly relevant and supported, with no claim of action.
+Check applicability as well as literal quote support. Reject generic cancellation
+instructions that borrow a restriction from a named card variant, or confuse a
+temporary block with permanent closure. Reject bank-wide policy claims based
+only on an educational article. The cited guide must address the requested action.
 """
 
 
@@ -202,7 +217,7 @@ def refusal(language, reason='unsupported'):
              'confidence': 0}, [], [])
 
 
-def evidence_for(snapshot, queries, top_k):
+def evidence_for(snapshot, queries, top_k, *, question=''):
     ranked = [snapshot.index.search(query, limit=top_k).ranked_ids for query in queries]
     evidence, seen = {}, set()
     for rank in range(max(map(len, ranked), default=0)):
@@ -214,6 +229,8 @@ def evidence_for(snapshot, queries, top_k):
                 continue
             url = urlsplit(chunk['url'])
             if url.scheme != 'https' or url.netloc not in PUBLIC_AU_HOSTS:
+                continue
+            if not named_variant_allowed(chunk, question, queries):
                 continue
             seen.add(chunk['id'])
             evidence[len(evidence) + 1] = chunk
@@ -255,7 +272,19 @@ def answer_with_openai(snapshot, question, fallback_language, model, *, context=
         handoff = support_handoff(snapshot, question, language, queries=queries, public=True)
         return (*handoff, []) if handoff else result
 
-    evidence = evidence_for(snapshot, queries, model.settings.top_k)
+    guide_chunks = dedicated_page(snapshot, question.text, queries, language)
+    if guide_chunks:
+        # Keep context from the dedicated procedure together, even if the
+        # embedding search gave all its slots to product-specific pages.
+        guide_evidence = dict(enumerate(guide_chunks[:model.settings.top_k], 1))
+        result = compose_answer(question, language, guide_evidence, model)
+        if result[0]['path'] != 'CANNOT_FIND':
+            return result
+        # The verified title and URL can still guide the user if no actual
+        # instruction survives the claim checks. Never invent missing steps.
+        return (*guide_handoff(guide_chunks[0], language), [])
+
+    evidence = evidence_for(snapshot, queries, model.settings.top_k, question=question.text)
     if not evidence:
         return fallback(refusal(language, 'no_evidence'))
 
@@ -273,13 +302,13 @@ def answer_with_openai(snapshot, question, fallback_language, model, *, context=
     alternatives = [clean_text(q) for q in retry.queries[:2]
                     if 0 < len(q) <= 220 and q not in queries
                     and not mask_question(q).sensitive and not UNSAFE_OUTPUT.search(q)]
-    new_evidence = evidence_for(snapshot, alternatives, model.settings.top_k) if alternatives else {}
+    new_evidence = evidence_for(snapshot, alternatives, model.settings.top_k, question=question.text) if alternatives else {}
     if new_evidence and {c['id'] for c in new_evidence.values()} != {c['id'] for c in evidence.values()}:
         result = compose_answer(question, language, new_evidence, model)
     if result[0]['path'] == 'CANNOT_FIND' and len(queries) > 1:
         # Recover one explicitly identified subtask, without implying the entire
         # requested sequence is possible. Its claims still pass full verification.
-        focused = evidence_for(snapshot, queries[:1], model.settings.top_k)
+        focused = evidence_for(snapshot, queries[:1], model.settings.top_k, question=question.text)
         if focused:
             partial = compose_answer(mask_question(queries[0]), language, focused, model, repair=True)
             if partial[0]['path'] != 'CANNOT_FIND':

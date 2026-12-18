@@ -3,6 +3,14 @@
 page_limit: 150
 short_words: 70
 include_blog: false
+# Selected self-service guides are eligible only in the wider banking crawl.
+# Keep the rest of the blog inventory out of the published banking corpus.
+banking_blog_include:
+  - '^/blogs/how-to-(?:cancel-a-credit-card|close-credit-card|activate-credit-card|block-a-debit-card|redeem-your-debit-card-points)/?$'
+  - '^/blogs/how-to-(?:change-mobile-number-in-your-current-account|change-your-savings-account-contact-information-instantly|get-bank-statement-online)/?$'
+  - '^/blogs/how-to-(?:close-a-fixed-deposit-on-maturity|renew-fixed-deposit-account|open-fixed-deposit-account-step-by-step-guide|open-au-small-finance-bank-fixed-deposit-online)/?$'
+  - '^/blogs/how-to-(?:open-a-current-account-with-au-bank|open-current-account-step-by-step-guide|open-au-savings-account-with-video-banking|open-savings-account-online-and-offline|open-savings-account-using-video-banking|open-au-small-finance-bank-savings-account-in-a-few-steps)/?$'
+  - '^/blogs/how-to-(?:change-the-emi-date-for-a-personal-loan|check-your-personal-loan-statement|download-home-loan-statement|pay-corporate-income-tax-online|pay-income-tax-online-for-salaried-self-employed-individuals|pay-credit-card-bills-using-your-debit-card|link-your-netc-fastag-with-your-bank-account)/?$'
 include:
   - 'savings|fixed[-_/]?deposit|deposits?|/fd(?:/|$)'
   - 'faq|frequently-asked|help|support|contact-us'

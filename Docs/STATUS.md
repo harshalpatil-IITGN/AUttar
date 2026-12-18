@@ -1,5 +1,17 @@
 # AUttar status
 
+- **Built** - Dedicated procedure page retrieval uses title/URL action and
+  service matches in the pinned corpus, then supplies the page's passages in
+  document order for verified drafting. Unverified procedures can link to the
+  matched guide. Generic card procedures exclude unrequested product-variant
+  conditions. Wider banking crawl scope now admits 25 selected how-to articles
+  in the existing sitemap inventory, including credit-card cancellation.
+  Verification: 222 backend tests passed, including synthetic cancellation,
+  blocking, named-card, translated questions, missing-guide handoff and scope
+  cases. The current 23,894-passage published snapshot has zero blog chunks.
+  Approved article crawling, publication and live answer verification remain
+  pending. README includes the targeted refresh commands.
+
 - **Built** - Standalone greetings receive claim-free conversational GUIDE
   messages without provider calls. Failed public banking queries can produce a
   cited HAND_OFF to matching AU support pages in the pinned snapshot, retaining

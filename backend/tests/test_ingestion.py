@@ -119,6 +119,27 @@ def test_sitemap_only_discovers_metadata_and_excludes_blog(tmp_path, scope):
     assert all(url.endswith((".xml", "robots.txt")) for url, _, _ in transport.requests)
 
 
+def test_wider_banking_scope_ingests_selected_procedure_blog(tmp_path, scope):
+    selected = BASE + '/blogs/how-to-cancel-a-credit-card'
+    unrelated = BASE + '/blogs/savings-guide'
+    inventory = tmp_path / 'urls.csv'
+    inventory.write_text(f'url,page_type\n{selected},blog\n{unrelated},blog\n', encoding='utf-8')
+    banking = Scope.load(CONFIG, all_banking=True)
+    banking.short_words = 3
+    assert scope.classify(selected).out_of_scope
+    assert banking.classify(selected).tier == 3
+    assert list(inventory_urls(inventory, TEST_POLICY, banking, '/', None)) == [(selected, True)]
+    fetcher, transport = fake_fetcher({selected: reply(html('Synthetic cancellation guide with public steps.'))})
+    with CrawlStore(tmp_path / 'auttar.db') as store:
+        run = crawl(store, fetcher, banking, [(selected, True)])
+        assert store.report(run)['statuses'] == {'ok': 1}
+        chunks = store.chunks()
+        assert chunks and all(chunk['url'] == selected and chunk['tier'] == 3 for chunk in chunks)
+        for chunk in chunks:
+            assert_schema(chunk, 'chunk.schema.json')
+    assert unrelated not in [url for url, _, _ in transport.requests]
+
+
 def test_sitemap_cannot_redirect_to_content(tmp_path, scope):
     fetcher, transport = fake_fetcher({
         BASE + "/sitemap.xml": Response(302, {"location": SAVINGS}, b""),
