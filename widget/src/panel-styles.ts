@@ -30,7 +30,7 @@ export const PANEL_STYLES = `
 }
 .panel header div { flex: 1; }
 .brand-logo { width: 180px; height: 64px; object-fit: contain; border-radius:8px; }
-.voice {touch-action:none;user-select:none;}
+.voice {touch-action:manipulation;user-select:none;}
 .voice[aria-pressed="true"] {background:#ed6c25;color:white;}
 .panel h2 { margin: 0; font-size: 1.125rem; }
 .panel header p { margin: 0.125rem 0 0; font-size: 0.875rem; }
@@ -39,9 +39,8 @@ export const PANEL_STYLES = `
 .panel header button:focus-visible { outline-color: #ffd27a; }
 
 .body { flex: 1; overflow-y: auto; padding: 1rem; display: grid; gap: 0.75rem; align-content: start; background: #faf7fb; }
-.status { flex-shrink: 0; margin: 0; padding: 0.625rem 1rem; color: var(--auttar-muted); font-size: 0.9375rem; min-height: 1.5em; background: #fff; border-bottom: 1px solid #e7ddec; }
+.status { margin: 0; padding: 0.25rem 0; color: var(--auttar-muted); font-size: 0.875rem; }
 .status:empty { display: none; }
-.fullpage .status { padding-inline: max(24px, calc((100% - 860px)/2)); }
 .status[data-busy="true"]::before {
   content: "";
   display: inline-block;
@@ -80,6 +79,7 @@ export const PANEL_STYLES = `
 .cite { margin-top: 0.375rem !important; font-size: 0.875rem; color: var(--auttar-muted); }
 .cite a { color: var(--auttar-accent); font-weight: 600; text-decoration: underline; }
 .cite a:hover { color: var(--auttar-accent-dark); }
+.cite a.support-link { display: inline-block; padding: 0.5rem 0.75rem; margin-top: 0.375rem; border: 1px solid var(--auttar-accent); border-radius: 8px; }
 .followups h3 { margin: 0 0 0.375rem; font-size: 0.9375rem; }
 .followups ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 0.375rem; }
 .followups button { text-align: left; width: 100%; }

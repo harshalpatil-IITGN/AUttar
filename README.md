@@ -5,8 +5,9 @@ AUttar is a conversational search prototype for AU Small Finance Bank's public w
 ## What AUttar can do
 
 - Explain public products, eligibility, documents, service processes and published banking information when the retrieved AU evidence supports them.
-- Answer natural-language English, Hindi and Hinglish questions, accept optional push-to-talk input, and suggest related questions with evidence.
+- Answer natural-language English, Hindi and Hinglish questions, accept optional tap-to-talk input, and suggest related questions with evidence.
 - Guide customers to relevant official AU pages or support channels and respond to contextual follow-ups in the full-page conversation.
+- Respond to standalone greetings and, if a public banking question cannot be verified, offer a relevant support page present in the approved snapshot.
 - Show citations once per distinct AU page or PDF for each answer. Numbered references identify the sources of individual statements when several documents are cited.
 - Save masked completed conversations for the same browser, with a 90-day retention window and a delete option.
 
@@ -21,7 +22,7 @@ AUttar is a conversational search prototype for AU Small Finance Bank's public w
 
 ```mermaid
 flowchart TD
-    A[Type a question or hold to speak] --> B[Mask sensitive input]
+    A[Type a question or tap to talk] --> B[Mask sensitive input]
     B --> C[Detect language and retrieve AU passages]
     C --> D[Draft and verify claims and citations]
     D -->|Supported| E[Display answer, sources and reviewed suggestions]

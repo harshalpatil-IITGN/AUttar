@@ -33,8 +33,6 @@ const STRINGS = {
   empty: 'Type a question first.',
   checking: 'Checking sources…',
   verified: 'Sources verified. Preparing the answer…',
-  answered: 'Verified answer below.',
-  refused: 'AUttar could not find this on the website.',
   cancelled: 'Cancelled. Nothing was shown. Your question is still in the box.',
   offline: "Couldn't reach AUttar, so nothing was shown. Check the connection and try again.",
   unverified: "AUttar couldn't verify an answer, so nothing was shown. Please try again.",
@@ -56,12 +54,12 @@ const TEMPLATE = `
     </div>
     <button type="button" class="close"></button>
   </header>
-  <p class="status" role="status" aria-live="polite"></p>
   <div class="body">
     <div class="result" aria-live="polite"></div>
     <div class="retry-row" hidden><button type="button" class="retry secondary"></button></div>
   </div>
   <form novalidate>
+    <p class="status" role="status" aria-live="polite"></p>
     <label for="auttar-question"></label>
     <input id="auttar-question" name="question" type="text" maxlength="2000" autocomplete="off"
       aria-describedby="auttar-hint" />
@@ -69,7 +67,7 @@ const TEMPLATE = `
 
     <div class="actions">
       <button type="submit" class="ask"></button>
-      <button type="button" class="voice secondary" aria-label="Hold to speak; release to transcribe">Hold to speak</button>
+      <button type="button" class="voice secondary" aria-pressed="false">Tap to talk</button>
       <button type="button" class="cancel secondary" hidden></button>
     </div>
   </form>
@@ -83,9 +81,12 @@ export class ChatPanel {
   private readonly input: HTMLInputElement
   private readonly askButton: HTMLButtonElement
   private readonly cancelButton: HTMLButtonElement
+  private readonly voiceButton: HTMLButtonElement
   private controller: AbortController | null = null
   private lastQuestion = ''
   private readonly voice = new VoiceInput()
+  private voiceGeneration = 0
+  private voiceState: 'idle' | 'preparing' | 'recording' | 'transcribing' = 'idle'
 
   constructor(
     private readonly getConfig: () => PanelConfig,
@@ -122,28 +123,47 @@ export class ChatPanel {
     this.askButton.textContent = STRINGS.ask
     this.cancelButton = $('.cancel')
     this.cancelButton.textContent = STRINGS.cancel
-    const voiceButton = $<HTMLButtonElement>('.voice')
-    let recording = false
-    const beginVoice = () => {
-      if (recording || this.controller) return
-      recording = true
-      voiceButton.setAttribute('aria-pressed', 'true')
+    this.voiceButton = $('.voice')
+    this.voiceButton.addEventListener('click', () => {
+      if (this.controller || this.voiceState === 'transcribing') return
+      if (this.voiceState === 'preparing') {
+        this.cancelVoice()
+        this.setStatus('Microphone cancelled.')
+        return
+      }
+      if (this.voiceState === 'recording') {
+        this.voice.stop()
+        return
+      }
+      const generation = ++this.voiceGeneration
+      this.voiceState = 'preparing'
+      this.voiceButton.textContent = 'Cancel recording'
+      this.voiceButton.setAttribute('aria-pressed', 'true')
       this.askButton.disabled = true
       const config = this.getConfig()
-      void this.voice.record(config.apiBase, 'transcribe', text => this.setStatus(text))
+      void this.voice.record(config.apiBase, 'transcribe', text => {
+        if (generation !== this.voiceGeneration) return
+        this.setStatus(text)
+        if (text.startsWith('Transcribing')) {
+          this.voiceState = 'transcribing'
+          this.voiceButton.textContent = 'Transcribing…'
+          this.voiceButton.disabled = true
+          this.voiceButton.setAttribute('aria-pressed', 'false')
+        }
+      }, (seconds, limit) => {
+        if (generation !== this.voiceGeneration) return
+        this.voiceState = 'recording'
+        this.voiceButton.textContent = `Stop · ${seconds}/${limit}s`
+      })
         .then(text => {
-          if (text !== null) {
+          if (generation === this.voiceGeneration && text !== null) {
             this.input.value = displayQuestion(text)
             this.setStatus('Review the transcript, then press Ask. Never share OTPs, PINs or account details.')
           }
-        }).finally(() => { recording = false; voiceButton.setAttribute('aria-pressed', 'false'); this.askButton.disabled = this.controller !== null })
-    }
-    voiceButton.addEventListener('pointerdown', event => { voiceButton.setPointerCapture(event.pointerId); beginVoice() })
-    voiceButton.addEventListener('pointerup', () => this.voice.stop())
-    voiceButton.addEventListener('pointercancel', () => this.voice.cancel())
-    voiceButton.addEventListener('lostpointercapture', () => this.voice.stop())
-    voiceButton.addEventListener('keydown', event => { if ((event.key === ' ' || event.key === 'Enter') && !event.repeat) { event.preventDefault(); beginVoice() } })
-    voiceButton.addEventListener('keyup', event => { if (event.key === ' ' || event.key === 'Enter') { event.preventDefault(); this.voice.stop() } })
+        }).finally(() => {
+          if (generation === this.voiceGeneration) this.resetVoiceButton()
+        })
+    })
     const retry = $<HTMLButtonElement>('.retry')
     retry.textContent = STRINGS.retry
 
@@ -170,7 +190,7 @@ export class ChatPanel {
     this.result.replaceChildren()
     this.input.value = ''
     this.lastQuestion = ''
-    this.setStatus('What would you like to know?')
+    this.setStatus('')
   }
 
   restore(turns: unknown[]): void {
@@ -186,8 +206,23 @@ export class ChatPanel {
 
   /** Stops the request in flight, if any. Partial content is discarded. */
   cancel(): void {
-    this.voice.cancel()
+    if (this.voiceState !== 'idle') this.setStatus('')
+    this.cancelVoice()
     this.controller?.abort()
+  }
+
+  private resetVoiceButton(): void {
+    this.voiceState = 'idle'
+    this.voiceButton.textContent = 'Tap to talk'
+    this.voiceButton.setAttribute('aria-pressed', 'false')
+    this.voiceButton.disabled = this.controller !== null
+    this.askButton.disabled = this.controller !== null
+  }
+
+  private cancelVoice(): void {
+    this.voiceGeneration++
+    this.voice.cancel()
+    this.resetVoiceButton()
   }
 
   async ask(raw: string): Promise<void> {
@@ -198,7 +233,7 @@ export class ChatPanel {
       return
     }
 
-    this.voice.cancel()
+    this.cancelVoice()
     this.controller?.abort() // a new question replaces any older one
     const controller = new AbortController()
     this.controller = controller
@@ -223,12 +258,7 @@ export class ChatPanel {
       if (this.controller !== controller) return
       const view = toView(verified) // throws if any citation fails to resolve
       this.render(question, view)
-      const statusText = view.language === 'hinglish'
-        ? (view.path === 'CANNOT_FIND' ? 'Is sawaal ka jawab verify nahi ho saka.' : 'Sources ke saath verified jawab neeche hai.')
-        : view.language === 'hi'
-          ? (view.path === 'CANNOT_FIND' ? '\u0907\u0938 \u092a\u094d\u0930\u0936\u094d\u0928 \u0915\u093e \u0909\u0924\u094d\u0924\u0930 \u0938\u0924\u094d\u092f\u093e\u092a\u093f\u0924 \u0928\u0939\u0940\u0902 \u0939\u094b \u0938\u0915\u093e\u0964' : '\u0938\u0924\u094d\u092f\u093e\u092a\u093f\u0924 \u0909\u0924\u094d\u0924\u0930 \u0928\u0940\u091a\u0947 \u0939\u0948\u0964')
-          : (view.path === 'CANNOT_FIND' ? 'AUttar could not verify an answer to this question.' : STRINGS.answered)
-      this.setStatus(statusText)
+      this.setStatus('')
       this.input.value = ''
       config.onSaved?.()
     } catch (error) {
@@ -262,6 +292,7 @@ export class ChatPanel {
     this.status.dataset.busy = String(busy)
     this.result.setAttribute('aria-busy', String(busy))
     this.askButton.disabled = busy
+    this.voiceButton.disabled = busy
     this.cancelButton.hidden = !busy
     if (hadFocus) (busy ? this.cancelButton : this.input).focus()
   }
@@ -285,7 +316,10 @@ export class ChatPanel {
     if (view.fixture) {
       block.append(el('span', 'tag', STRINGS.fixture))
     }
-    if (view.notice) block.append(el('p', 'notice', view.notice.replace(/indexed AU (?:pages|sources)/gi, 'AU pages')))
+    if (view.notice) {
+      const plainNotice = view.path === 'GUIDE' && !view.items.length
+      block.append(el('p', plainNotice ? '' : 'notice', view.notice.replace(/indexed AU (?:pages|sources)/gi, 'AU pages')))
+    }
 
     if (view.items.length) {
       const list = view.path === 'GUIDE' ? el('ol', 'claims steps') : el('ul', 'claims')
@@ -307,6 +341,7 @@ export class ChatPanel {
         link.setAttribute('href', source.href)
         link.setAttribute('target', '_blank')
         link.setAttribute('rel', 'noopener noreferrer')
+        if (view.path === 'HAND_OFF') link.classList.add('support-link')
         line.append(link)
         cite.append(line)
       }

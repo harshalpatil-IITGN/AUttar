@@ -1,5 +1,19 @@
 # AUttar status
 
+- **Built** - Standalone greetings receive claim-free conversational GUIDE
+  messages without provider calls. Failed public banking queries can produce a
+  cited HAND_OFF to matching AU support pages in the pinned snapshot, retaining
+  guard refusals for blocked input and unrelated routed requests. Synthetic
+  English, Hindi and Hinglish tests cover greeting and tax payment support.
+- **Built** - Both chat interfaces use tap-to-talk with a recording timer and
+  automatic cutoff at the configured API limit (up to 30 seconds). The progress
+  status appears near the question input, and the full-page header is compact
+  with Explore AU on the right. Voice lifecycle tests exercise manual and
+  automatic stop. Verification: 211 backend tests, 26 widget tests, TypeScript
+  check and both production builds passed. Direct local snapshot lookup resolved
+  the tax payment, video banking, account management and loans support pages.
+  Real microphone and live deployment of these changes remain to be verified.
+
 - **Built** - Shared chat rendering groups citations by page/PDF URL, with
   numbered claim references for multiple sources and one link per distinct
   source after the answer. Two citation grouping regressions passed, alongside

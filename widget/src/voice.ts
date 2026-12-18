@@ -1,11 +1,17 @@
-/** Push-to-talk: memory-only PCM capture, bounded by the API configuration. */
+/** Tap-to-talk: memory-only PCM capture, bounded by the API configuration. */
 export class VoiceInput {
   private cancelCurrent: (() => void) | null = null
-  cancel(): void { this.cancelCurrent?.(); this.cancelCurrent = null }
+  private stopCurrent: (() => void) | null = null
+  cancel(): void {
+    const cancel = this.cancelCurrent
+    this.cancelCurrent = null
+    this.stopCurrent = null
+    cancel?.()
+  }
 
-  async record(base: string, mode: string, status: (text: string) => void): Promise<string | null> {
+  async record(base: string, mode: string, status: (text: string) => void,
+    progress: (seconds: number, limit: number) => void = () => {}): Promise<string | null> {
     this.cancel()
-    this.released = false
     const abort = new AbortController()
     let stream: MediaStream | null = null
     let context: AudioContext | null = null
@@ -13,14 +19,22 @@ export class VoiceInput {
     let source: MediaStreamAudioSourceNode | null = null
     let finish: (() => void) | null = null
     let timer: ReturnType<typeof setTimeout> | undefined
+    let cleaned = false
     const blocks: Float32Array[] = []
     const cleanup = () => {
+      if (cleaned) return
+      cleaned = true
       clearTimeout(timer)
       processor?.disconnect(); source?.disconnect()
       stream?.getTracks().forEach(track => track.stop())
       if (context && context.state !== 'closed') void context.close()
     }
-    this.cancelCurrent = () => { abort.abort(); finish?.(); cleanup(); blocks.length = 0 }
+    const cancel = () => { abort.abort(); finish?.(); cleanup(); blocks.length = 0 }
+    this.cancelCurrent = cancel
+    this.stopCurrent = () => {
+      if (finish) finish()
+      else cancel()
+    }
     let timedOut = false
     const deadline = setTimeout(() => { timedOut = true; abort.abort(); finish?.(); cleanup() }, 90000)
     const untilAborted = <T>(promise: Promise<T>): Promise<T> => new Promise((resolve, reject) => {
@@ -29,7 +43,7 @@ export class VoiceInput {
       abort.signal.addEventListener('abort', cancelled, { once: true })
       promise.then(resolve, reject).finally(() => abort.signal.removeEventListener('abort', cancelled))
     })
-    status('Preparing microphone. Allow access if prompted, then hold to speak.')
+    status('Preparing microphone. Allow access if prompted.')
     try {
       if (!navigator.mediaDevices?.getUserMedia) throw new Error('unsupported')
       // Create/resume inside the user's gesture, before any network await.
@@ -42,28 +56,29 @@ export class VoiceInput {
       if (!config.enabled) throw new Error('disabled')
       if (!Number.isInteger(config.max_seconds) || config.max_seconds < 1 || config.max_seconds > 30) throw new Error('config')
       if (abort.signal.aborted) return null
-      if (this.released) { status('Microphone ready. Hold the button again and speak after Recording appears.'); return null }
       const media = navigator.mediaDevices.getUserMedia({ audio: true })
       void media.then(value => { if (abort.signal.aborted) value.getTracks().forEach(track => track.stop()) }, () => {})
       stream = await untilAborted(media)
       if (abort.signal.aborted) return null
-      if (this.released) { status('Microphone ready. Hold the button again and speak after Recording appears.'); return null }
       await untilAborted(resumed)
       if (abort.signal.aborted) return null
-      if (this.released) { status('Hold again and speak after Recording appears.'); return null }
       source = context.createMediaStreamSource(stream)
       processor = context.createScriptProcessor(4096, 1, 1)
       let count = 0
+      let seconds = 0
       const max = Math.floor(context.sampleRate * config.max_seconds)
       processor.onaudioprocess = event => {
         const input = event.inputBuffer.getChannelData(0)
         const length = Math.min(input.length, max - count)
         if (length > 0) { blocks.push(input.slice(0, length)); count += length }
+        const elapsed = Math.min(config.max_seconds, Math.floor(count / context!.sampleRate))
+        if (elapsed !== seconds) { seconds = elapsed; progress(seconds, config.max_seconds) }
         if (count >= max) finish?.()
       }
       source.connect(processor); processor.connect(context.destination)
-      status(`Recording (up to ${config.max_seconds}s). Release to transcribe. `)
-      await new Promise<void>(resolve => { finish = resolve; this.stopRecording = resolve; timer = setTimeout(resolve, config.max_seconds * 1000) })
+      status(`Recording. Tap Stop when finished.`)
+      progress(0, config.max_seconds)
+      await new Promise<void>(resolve => { finish = resolve; timer = setTimeout(resolve, config.max_seconds * 1000) })
       const rate = context.sampleRate
       cleanup()
       if (abort.signal.aborted) return null
@@ -105,7 +120,7 @@ export class VoiceInput {
         : name === 'NotReadableError' ? 'Microphone is busy or unavailable. Close other recording apps and try again.'
         : code === 'disabled' ? 'Voice input is not configured. You can still type your question.'
         : code === 'silence' ? 'No speech was detected. Check your microphone and try again.'
-        : code === 'short' ? 'Recording was too short. Hold the button while speaking.'
+        : code === 'short' ? 'Recording was too short. Tap to talk and speak before stopping.'
         : code === 'http_429' ? 'Too many voice requests. Wait a minute and try again.'
         : code === 'http_503' ? 'Transcription is unavailable. Check server credentials and available credits.'
         : code === 'http_413' ? 'Recording exceeded the allowed limit. Please try a shorter question.'
@@ -117,11 +132,13 @@ export class VoiceInput {
     } finally {
       clearTimeout(deadline)
       if (timedOut) status('Voice input timed out. Please try again.')
-      cleanup(); blocks.length = 0; this.cancelCurrent = null; this.stopRecording = null
+      cleanup(); blocks.length = 0
+      if (this.cancelCurrent === cancel) {
+        this.cancelCurrent = null
+        this.stopCurrent = null
+      }
     }
   }
 
-  private released = false
-  stop(): void { this.released = true; this.stopRecording?.() }
-  private stopRecording: (() => void) | null = null
+  stop(): void { this.stopCurrent?.() }
 }

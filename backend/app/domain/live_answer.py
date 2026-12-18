@@ -3,6 +3,7 @@
 import re
 
 from backend.app.domain.live_snapshot import LiveSnapshot
+from backend.app.domain.conversation import BLOCKED_REQUEST, greeting, support_handoff
 from backend.app.domain.question_topic import question_topic
 from backend.app.domain.language import detect_language
 from backend.app.guardrails.mask import MaskedInput, mask_question
@@ -45,16 +46,22 @@ def answer_query(snapshot: LiveSnapshot, message: str, locale: str):
 
 
 def answer_masked_query(snapshot: LiveSnapshot, question: MaskedInput, locale: str, *, choose=None):
+    salutation = greeting(question)
+    if salutation:
+        return salutation
     locale = detect_language(question.text, locale)
     answer = {
         "fixture": False, "verified": True, "path": "CANNOT_FIND", "language": locale,
         "claims": [], "notice": REFUSALS[locale], "confidence": 0,
     }
-    if locale != "en" or question.sensitive:
+    if question.sensitive or BLOCKED_REQUEST.search(question.text):
         return answer, []
+    fallback = lambda: support_handoff(snapshot, question, locale) or (answer, [])
+    if locale != "en":
+        return fallback()
     topic = question_topic(question.text)
     if topic is None or SENSITIVE_TOPIC.search(topic):
-        return answer, []
+        return fallback()
     candidates_by_url = {}
     for hit in snapshot.index.search(topic, limit=len(snapshot.chunks)).hits:
         chunk = snapshot.chunks[hit.passage.chunk_id]
@@ -63,7 +70,7 @@ def answer_masked_query(snapshot: LiveSnapshot, question: MaskedInput, locale: s
             record = {key: chunk[key] for key in ("id", "url", "title", "section_anchor")}
             candidates_by_url.setdefault(record["url"], []).append((quote, record))
     if not candidates_by_url:
-        return answer, []
+        return fallback()
     if len(candidates_by_url) > 3:
         records = [group[0][1] for _, group in sorted(candidates_by_url.items())]
         del answer["notice"]
@@ -79,7 +86,7 @@ def answer_masked_query(snapshot: LiveSnapshot, question: MaskedInput, locale: s
         if type(index) is int and 0 <= index < len(candidates):
             selected.append(candidates[index])
     if not selected:
-        return answer, []
+        return fallback()
     del answer["notice"]
     answer.update(path="ANSWER", confidence=1, claims=[
         {"text": quote, "source_ids": [record["id"]]} for quote, record in selected
