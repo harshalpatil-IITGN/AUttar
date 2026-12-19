@@ -8,8 +8,9 @@ export default (env: Parameters<typeof config>[0]) => {
   const base = config({ ...env, mode: 'local-api' })
   return {
     ...base,
-    // Production serves the portal from /admin/ on the same origin as the API (deploy/nginx-https.conf).
-    base: env.command === 'build' || env.isPreview ? '/admin/' : '/',
+    // The portal always lives at /admin/: in production on the API's origin (deploy/nginx-https.conf), and
+    // in development inside the chat frontend's dev server (dev-mount.ts).
+    base: '/admin/',
     // Keep Vite's cache with the widget's tools so no admin/node_modules folder appears.
     cacheDir: fileURLToPath(new URL('../widget/node_modules/.vite-admin', import.meta.url)),
     build: { outDir: 'dist', emptyOutDir: true },

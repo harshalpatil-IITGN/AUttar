@@ -12,9 +12,12 @@
   Metrics use formula version 2 (acceptable paths, attack types). No benchmark has been run against the
   real pipeline, and correctness, citations, hallucination and language gap still need two admin raters,
   so no reportable score exists yet. Nginx serves the portal at `/admin/` (config written, not installed;
-  `nginx -t` not run here). Verification: 303 backend tests (92 new), 26 widget tests, 32 admin tests,
-  both TypeScript checks, an admin production build with base `/admin/`, and a browser check of that
-  build against a synthetic local snapshot. Remaining: Harshal moving the proposed schema into
+  `nginx -t` not run here). In development, `npm.cmd --prefix frontend run dev` serves the chat app at
+  http://127.0.0.1:5174/ and the portal at http://127.0.0.1:5174/admin/ from one server
+  (`admin/dev-mount.ts`), checked in a browser with live reload. Verification: 340 backend tests after
+  the rebase onto staging (92 added for the portal), 27 widget tests, 35 admin tests, the admin, widget
+  and frontend TypeScript checks, admin and frontend production builds, and a browser check of the
+  admin build against a synthetic local snapshot. Remaining: Harshal moving the proposed schema into
   contracts/, review of the labels, and real ratings. See [admin/README.md](../admin/README.md).
 
 - **Built** - Workbook breaktest regressions add contextual input-number masking,

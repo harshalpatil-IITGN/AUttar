@@ -22,14 +22,18 @@ Use one PowerShell window for each step.
    .\scripts\dev.ps1 -Port 8010
    ```
 
-3. Start the portal. It reuses the widget's installed tools, so no new `node_modules` folder is needed.
+3. Start the chat frontend. Its dev server also serves the portal, so one command runs both on port 5174.
+   It reuses the widget's installed tools, so no new `node_modules` folder is needed.
 
    ```powershell
-   npm.cmd --prefix admin run dev
+   npm.cmd --prefix frontend run dev
    ```
 
-Open <http://127.0.0.1:5175/> and sign in. To proxy to another API port, set `AUTTAR_WIDGET_API_PORT`
-before step 3.
+Open <http://127.0.0.1:5174/admin/> and sign in. The chat app stays at <http://127.0.0.1:5174/>. To proxy
+to another API port, set `AUTTAR_WIDGET_API_PORT` before step 3.
+
+`npm.cmd --prefix admin run dev` still runs the portal on its own, at <http://127.0.0.1:5175/admin/>. Use
+one or the other, not both.
 
 Other account commands are `reset-password`, `disable-user`, `enable-user` and `list-users`. All of them
 accept `--data-dir`.
@@ -43,7 +47,8 @@ npm.cmd --prefix admin run build
 .venv\Scripts\python.exe -B -m pytest backend/tests -q
 ```
 
-The build writes to `admin/dist` with the base `/admin/`; the dev server uses `/`. The portal calls
+The portal's base is `/admin/` everywhere. The build writes to `admin/dist`. In development,
+`admin/dev-mount.ts` runs the portal inside the chat frontend's dev server. The portal calls
 `/v1/admin/...` with relative URLs, so it must be served from the same origin as the API.
 
 ## Deployment
