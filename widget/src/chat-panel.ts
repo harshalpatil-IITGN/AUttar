@@ -26,7 +26,7 @@ const STRINGS = {
   close: 'Close',
   closeLabel: 'Close the AUttar assistant',
   label: 'Your question',
-  hint: 'Press Enter to ask. Never type OTPs, PINs, passwords or account numbers.',
+  hint: 'Press Enter to ask. Never type OTPs, PINs, passwords or account numbers. AI may make mistakes. Verify important banking details on AU’s official website.',
   ask: 'Ask',
   cancel: 'Cancel',
   retry: 'Try again',
@@ -61,15 +61,16 @@ const TEMPLATE = `
   <form novalidate>
     <p class="status" role="status" aria-live="polite"></p>
     <label for="auttar-question"></label>
-    <input id="auttar-question" name="question" type="text" maxlength="2000" autocomplete="off"
-      aria-describedby="auttar-hint" />
-    <p class="hint" id="auttar-hint"></p>
-
-    <div class="actions">
-      <button type="submit" class="ask"></button>
-      <button type="button" class="voice secondary" aria-pressed="false">Tap to talk</button>
-      <button type="button" class="cancel secondary" hidden></button>
+    <div class="composer">
+      <input id="auttar-question" name="question" type="text" maxlength="2000" autocomplete="off"
+        aria-describedby="auttar-hint" />
+      <button type="button" class="voice secondary icon-button" aria-pressed="false" aria-label="Tap to talk" title="Tap to talk">
+        <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0v-1M12 19v3M9 22h6"/></svg><span class="voice-label" hidden></span>
+      </button>
+      <button type="submit" class="ask icon-button" aria-label="Ask" title="Ask"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+      <button type="button" class="cancel secondary icon-button" aria-label="Cancel request" title="Cancel request" hidden><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg></button>
     </div>
+    <p class="hint" id="auttar-hint"></p>
   </form>
 </section>`
 
@@ -120,9 +121,7 @@ export class ChatPanel {
     this.retryRow = $('.retry-row')
     this.input = $('input')
     this.askButton = $('.ask')
-    this.askButton.textContent = STRINGS.ask
     this.cancelButton = $('.cancel')
-    this.cancelButton.textContent = STRINGS.cancel
     this.voiceButton = $('.voice')
     this.voiceButton.addEventListener('click', () => {
       if (this.controller || this.voiceState === 'transcribing') return
@@ -137,7 +136,7 @@ export class ChatPanel {
       }
       const generation = ++this.voiceGeneration
       this.voiceState = 'preparing'
-      this.voiceButton.textContent = 'Cancel recording'
+      this.setVoiceLabel('Cancel recording', 'Cancel')
       this.voiceButton.setAttribute('aria-pressed', 'true')
       this.askButton.disabled = true
       const config = this.getConfig()
@@ -146,19 +145,23 @@ export class ChatPanel {
         this.setStatus(text)
         if (text.startsWith('Transcribing')) {
           this.voiceState = 'transcribing'
-          this.voiceButton.textContent = 'Transcribing…'
+          this.setVoiceLabel('Transcribing…', '…')
           this.voiceButton.disabled = true
           this.voiceButton.setAttribute('aria-pressed', 'false')
         }
       }, (seconds, limit) => {
         if (generation !== this.voiceGeneration) return
         this.voiceState = 'recording'
-        this.voiceButton.textContent = `Stop · ${seconds}/${limit}s`
+        this.setVoiceLabel(`Stop recording · ${seconds}/${limit}s`, `${seconds}/${limit}s`)
       })
         .then(text => {
           if (generation === this.voiceGeneration && text !== null) {
-            this.input.value = displayQuestion(text)
-            this.setStatus('Review the transcript, then press Ask. Never share OTPs, PINs or account details.')
+            if (/\[Sensitive question omitted\]|\[MASKED\]/i.test(text)) {
+              this.setStatus('Sensitive speech was omitted. Please ask again without private details.')
+            } else {
+              this.input.value = displayQuestion(text).slice(0, this.input.maxLength)
+              this.setStatus('Review the transcript, then press Ask. Never share OTPs, PINs or account details.')
+            }
           }
         }).finally(() => {
           if (generation === this.voiceGeneration) this.resetVoiceButton()
@@ -213,10 +216,18 @@ export class ChatPanel {
 
   private resetVoiceButton(): void {
     this.voiceState = 'idle'
-    this.voiceButton.textContent = 'Tap to talk'
+    this.setVoiceLabel('Tap to talk')
     this.voiceButton.setAttribute('aria-pressed', 'false')
     this.voiceButton.disabled = this.controller !== null
     this.askButton.disabled = this.controller !== null
+  }
+
+  private setVoiceLabel(label: string, visible = ''): void {
+    this.voiceButton.setAttribute('aria-label', label)
+    this.voiceButton.title = label
+    const text = this.voiceButton.querySelector<HTMLElement>('.voice-label')!
+    text.textContent = visible
+    text.hidden = !visible
   }
 
   private cancelVoice(): void {
@@ -229,6 +240,11 @@ export class ChatPanel {
     const question = raw.trim()
     if (!question) {
       this.setStatus(STRINGS.empty)
+      this.input.focus()
+      return
+    }
+    if (question.length > this.input.maxLength) {
+      this.setStatus(`Please keep your question within ${this.input.maxLength} characters.`)
       this.input.focus()
       return
     }
@@ -292,6 +308,7 @@ export class ChatPanel {
     this.status.dataset.busy = String(busy)
     this.result.setAttribute('aria-busy', String(busy))
     this.askButton.disabled = busy
+    this.askButton.hidden = busy
     this.voiceButton.disabled = busy
     this.cancelButton.hidden = !busy
     if (hadFocus) (busy ? this.cancelButton : this.input).focus()
@@ -316,36 +333,70 @@ export class ChatPanel {
     if (view.fixture) {
       block.append(el('span', 'tag', STRINGS.fixture))
     }
-    if (view.notice) {
+    const multiPart = /^\d+\.\s/.test(view.notice ?? '') || view.items.some(item => /^\d+\.\s/.test(item.text))
+    if (view.notice && !multiPart) {
       const plainNotice = view.path === 'GUIDE' && !view.items.length
       block.append(el('p', plainNotice ? '' : 'notice', view.notice.replace(/indexed AU (?:pages|sources)/gi, 'AU pages')))
     }
 
-    if (view.items.length) {
+    if (view.items.length || multiPart) {
       const list = view.path === 'GUIDE' ? el('ol', 'claims steps') : el('ul', 'claims')
       const { sources, references } = groupCitations(view.items)
+      const groups = new Map<number, HTMLElement[]>()
+      const unnumbered: HTMLElement[] = []
+      const add = (text: string, node: HTMLElement) => {
+        const part = /^(\d+)\.\s+/.exec(text)
+        if (!multiPart || !part) {
+          unnumbered.push(node)
+          return
+        }
+        const number = Number(part[1])
+        if (!groups.has(number)) groups.set(number, [])
+        groups.get(number)!.push(node)
+      }
       for (const [index, item] of view.items.entries()) {
         const li = el('li')
-        const claim = el('p', '', item.text)
+        const claim = el('p', '', multiPart ? item.text.replace(/^\d+\.\s+/, '') : item.text)
         if (sources.length > 1) {
           claim.append(' ', el('sup', 'citation-reference', `[${references[index].join(', ')}]`))
         }
         li.append(claim)
-        list.append(li)
+        add(item.text, li)
       }
-      block.append(list)
-      const cite = el('div', 'cite', sources.length > 1 ? STRINGS.sourcesPrefix : STRINGS.sourcePrefix)
-      for (const source of sources) {
-        const line = el('p', '', sources.length > 1 ? `[${source.number}] ` : '')
-        const link = el('a', '', source.title)
-        link.setAttribute('href', source.href)
-        link.setAttribute('target', '_blank')
-        link.setAttribute('rel', 'noopener noreferrer')
-        if (view.path === 'HAND_OFF') link.classList.add('support-link')
-        line.append(link)
-        cite.append(line)
+      if (multiPart) {
+        for (const line of (view.notice ?? '').split('\n').filter(Boolean)) {
+          const li = el('li')
+          li.append(el('p', 'notice', line.replace(/^\d+\.\s+/, '')))
+          add(line, li)
+        }
+        for (const [number, items] of [...groups.entries()].sort((a, b) => a[0] - b[0])) {
+          const section = el('section', 'answer-part')
+          section.append(el('h3', '', `${number}.`))
+          const partList = el('ul', 'claims')
+          partList.append(...items)
+          section.append(partList)
+          block.append(section)
+        }
       }
-      block.append(cite)
+      if (unnumbered.length) {
+        list.append(...unnumbered)
+        block.append(list)
+      }
+      if (sources.length) {
+        const cite = el('div', 'cite', sources.length > 1 ? STRINGS.sourcesPrefix : STRINGS.sourcePrefix)
+        for (const source of sources) {
+          const line = el('p', '', sources.length > 1 ? `[${source.number}] ` : '')
+          const link = el('a', '', source.title)
+          link.setAttribute('href', source.href)
+          link.setAttribute('target', '_blank')
+          link.setAttribute('rel', 'noopener noreferrer')
+          link.addEventListener('click', () => this.showSourceLoading())
+          if (view.path === 'HAND_OFF') link.classList.add('support-link')
+          line.append(link)
+          cite.append(line)
+        }
+        block.append(cite)
+      }
     }
 
     if (view.followups.length) {
@@ -371,13 +422,33 @@ export class ChatPanel {
     this.result.append(turn)
     this.element.querySelector('.body')!.scrollTop = this.element.querySelector('.body')!.scrollHeight
   }
+
+  private showSourceLoading(): void {
+    const loading = el('span', 'source-loading')
+    loading.setAttribute('role', 'status')
+    loading.setAttribute('aria-label', 'Opening AU source in a new tab')
+    if (this.element.querySelector('.source-loading')) return
+    this.element.append(loading)
+    // Cross-origin new-tab loads cannot be observed. Show brief visual feedback
+    // while the browser opens the authentic source normally.
+    window.setTimeout(() => loading.remove(), 1400)
+  }
 }
 
 /** Hide identifiers in the visible question while keeping conversation text legible. */
 export function displayQuestion(question: string): string {
-  return question.normalize('NFKC').replace(/\p{Cf}/gu, '')
-    .replace(/[\w.+-]+@[\w.-]+\.\w+/gu, '[hidden]')
-    .replace(/\p{Nd}(?:[\s,.()+/\-]*\p{Nd})*/gu, '[hidden]')
+  const normalized = question.normalize('NFKC').replace(/\p{Cf}/gu, '')
+  if (/\b(?:otp|one[\s-]+time (?:pin|password|code)|pin|cvv|cvc|aadhaar|aadhar|account[\s-]+(?:number|no)|card[\s-]+(?:number|no)|password|passcode)\b|ओटीपी|पासवर्ड|पिन|सीवीवी|आधार|खाता\s*(?:संख्या|नंबर)|ઓટીપી|પાસવર્ડ|પિન|આધાર|ખાતા\s*નંબર/iu.test(normalized)) {
+    return '[hidden] Sensitive question'
+  }
+  const text = normalized.replace(/[\w.+-]+@[\w.-]+\.\w+/gu, '[hidden]')
+  return text.replace(/\p{Nd}(?:[\s,.()+/\-]*\p{Nd})*/gu, (value, offset: number) => {
+    const digits = value.match(/\p{Nd}/gu)?.length ?? 0
+    const quantity = /(?:₹|\b(?:rs\.?|inr|rupees?))\s*$/iu.test(text.slice(0, offset)) ||
+      /^\s*(?:%|(?:[-–]\s*)?(?:years?|yrs?|months?|days?|weeks?|hours?|wheeler|percent(?:age)?|rupees?|inr|lakhs?|crores?|thousand|वर्ष|साल|महीने?|दिन|प्रतिशत|रुपये|रुपए|वर्षे|महिने?|दिवस|टक्के|વર્ષ|મહિના|દિવસ|ટકા|રૂપિયા)(?!\p{L}))/iu.test(text.slice(offset + value.length))
+    const publicApp = value === '0101' && /\bAU\s*$/i.test(text.slice(0, offset))
+    return /^\p{Nd}+(?:,\p{Nd}+)*(?:\.\p{Nd}+)?$/u.test(value) && digits <= 8 && (digits <= 2 || quantity || publicApp) ? value : '[hidden]'
+  })
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = ''): HTMLElementTagNameMap[K] {

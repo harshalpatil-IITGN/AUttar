@@ -123,6 +123,7 @@ class ChatHistory:
     def recent_context(self, owner, session_id):
         """Return bounded, browser-owned context for reference resolution."""
         from backend.app.guardrails.mask import mask_question
+        from backend.app.domain.request_policy import early_reason
 
         cutoff = (now_utc() - timedelta(minutes=30)).isoformat()
         with self.connection() as db:
@@ -135,7 +136,7 @@ class ChatHistory:
         context = []
         for row in reversed(rows):
             question = mask_question(row['masked_question'])
-            if question.sensitive or row['masked_question'] == '[Sensitive question omitted]':
+            if question.sensitive or early_reason(question) or row['masked_question'] == '[Sensitive question omitted]':
                 continue
             answer = json.loads(row['verified_answer_json'])
             claims = []

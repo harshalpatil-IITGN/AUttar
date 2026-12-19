@@ -20,7 +20,7 @@ h1{margin:0;font-size:clamp(20px,1.9vw,28px);letter-spacing:-.5px;color:#59285f}
 button:hover{filter:brightness(.96)}
 @media(max-width:760px){.shell{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
 aside{min-width:0;padding:10px 16px;flex-direction:row;align-items:center;gap:12px;border-right:0;border-bottom:1px solid #e7ddec}
-.brand{width:115px;height:70px}
+.brand{width:148px;height:74px}
 .sidebar-note,aside>a{display:none}
 #new-chat{margin-left:auto;font-size:13px;padding:0 12px}
 main>header{padding:10px 16px;gap:8px}

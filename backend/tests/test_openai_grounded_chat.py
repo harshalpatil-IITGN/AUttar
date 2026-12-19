@@ -86,6 +86,122 @@ def test_greeting_with_banking_question_still_retrieves():
     assert model.calls[0][0] is SearchPlan
 
 
+def procedure_chunk(path, title, text, number=1):
+    url = 'https://www.au.bank.in' + path
+    return {'id': chunk_prefix(url) + str(number), 'url': url, 'title': title,
+            'section_anchor': '', 'text': text, 'product': 'general', 'tier': 3}
+
+
+def cancellation_snapshot(*, published_guide=True):
+    # Synthetic passages, including a restriction that applies to one card only.
+    variant = procedure_chunk('/personal-banking/credit-cards/cheq-au-credit-card',
+                              'Fixture CheQ AU Credit Card', 'Fixture CheQ cards must be closed together.')
+    guide = procedure_chunk('/blogs/how-to-cancel-a-credit-card', 'How to Cancel a Credit Card | AU Bank',
+                            'Fixture: Contact customer service to request credit card cancellation.')
+    second = procedure_chunk('/blogs/how-to-cancel-a-credit-card', guide['title'],
+                             'Fixture: Request written confirmation of closure.', 2)
+    support = procedure_chunk('/support/contact-us/retail/credit-card', 'Credit Card Support',
+                              'Fixture credit card support.')
+    block = procedure_chunk('/support/contact-us/retail/credit-card/how-do-i-block-my-credit-card',
+                            'How to Block Your Credit Card', 'Fixture: Block your card in the app.')
+    chunks = [variant, support, block] + ([second, guide] if published_guide else [])
+    payload = {'manifest': {'id': 'fixture', 'embedding': {'model': 'e5', 'revision': 'managed'}},
+               'chunks': chunks}
+    # The dense index returns only the distracting variant, even after the
+    # article has been published. The title/URL search must recover the guide.
+    snapshot = PineconeSnapshot(payload, 'fixture.pinecone.io', 'fixture',
+                                request=lambda *args: {'matches': [{'_id': variant['id'], '_score': 0.99}]})
+    return snapshot, variant, guide, second, support
+
+
+@pytest.mark.parametrize('question, language', [
+    ('direct me through Credit card cancallation process.', 'en'),
+    ('How do I close my credit card?', 'en'),
+    ('Credit card cancel kaise kare?', 'hinglish'),
+    ('क्रेडिट कार्ड कैसे बंद करें?', 'hi'),
+])
+def test_dedicated_cancellation_article_supplies_ordered_passages_and_citation(question, language):
+    snapshot, variant, guide, second, _ = cancellation_snapshot()
+    model = FixtureModel(text=guide['text'], quote=guide['text'])
+    model.responses[SearchPlan] = SearchPlan(language=language, public_information=True,
+                                             queries=['credit card cancellation procedure'])
+    model.responses[Draft].claims.append(model.responses[Draft].claims[0].model_copy(
+        update={'source_id': 2, 'text': second['text'], 'quote': second['text']}))
+    response = TestClient(create_app(snapshot, answer_model=model)).post('/v1/chat', json={'message': question})
+    frames = [json.loads(frame.splitlines()[1][6:]) for frame in response.text.strip().split('\n\n')]
+    assert frames[2]['path'] == 'GUIDE'
+    assert [claim['source_ids'] for claim in frames[2]['claims']] == [[guide['id']], [second['id']]]
+    assert {source['url'] for source in frames[3]['sources']} == {guide['url']}
+    passages = next(data['passages'] for output, data, _ in model.calls if output is Draft)
+    assert [passage['text'] for passage in passages] == [guide['text'], second['text']]
+    assert variant['url'] not in response.text
+
+
+def test_missing_cancellation_article_never_promotes_variant_rule_to_generic_answer():
+    snapshot, variant, _, _, support = cancellation_snapshot(published_guide=False)
+    model = FixtureModel(text=variant['text'], quote=variant['text'])
+    model.responses[SearchPlan] = SearchPlan(language='en', public_information=True,
+                                             queries=['credit card cancellation procedure'])
+    response = TestClient(create_app(snapshot, answer_model=model)).post(
+        '/v1/chat', json={'message': 'How do I cancel my credit card?'})
+    assert 'HAND_OFF' in response.text and support['url'] in response.text
+    assert variant['url'] not in response.text
+    assert all(output is not Draft for output, _, _ in model.calls)
+
+
+def test_named_card_cancellation_keeps_the_named_product():
+    snapshot, variant, guide, _, _ = cancellation_snapshot()
+    model = FixtureModel(text=variant['text'], quote=variant['text'])
+    model.responses[SearchPlan] = SearchPlan(language='en', public_information=True,
+                                             queries=['CheQ credit card cancellation procedure'])
+    response = TestClient(create_app(snapshot, answer_model=model)).post(
+        '/v1/chat', json={'message': 'How do I cancel my CheQ credit card?'})
+    assert variant['url'] in response.text and guide['url'] not in response.text
+
+
+def test_unverified_procedure_can_link_to_dedicated_article_without_inventing_steps():
+    snapshot, variant, guide, _, _ = cancellation_snapshot()
+    model = FixtureModel()
+    model.responses[SearchPlan] = SearchPlan(language='en', public_information=True,
+                                             queries=['credit card cancellation procedure'])
+    model.responses[Draft] = Draft(path='CANNOT_FIND', claims=[], followups=[])
+    response = TestClient(create_app(snapshot, answer_model=model)).post(
+        '/v1/chat', json={'message': 'How do I cancel my credit card?'})
+    assert 'HAND_OFF' in response.text and guide['url'] in response.text
+    assert variant['url'] not in response.text
+    for frame in response.text.strip().split('\n\n'):
+        event, data = frame.splitlines()
+        assert_schema({'event': event[7:], 'data': json.loads(data[6:])}, 'chat-stream.schema.json')
+
+
+def test_extractive_mode_can_navigate_to_published_guide():
+    snapshot, variant, guide, _, _ = cancellation_snapshot()
+    response = TestClient(create_app(snapshot)).post(
+        '/v1/chat', json={'message': 'How do I cancel my credit card?'})
+    assert 'HAND_OFF' in response.text and guide['url'] in response.text
+    assert variant['url'] not in response.text
+
+
+def test_blocking_selects_its_own_guide_and_not_cancellation():
+    snapshot, _, guide, _, _ = cancellation_snapshot()
+    model = FixtureModel(text='Fixture: Block your card in the app.', quote='Fixture: Block your card in the app.')
+    model.responses[SearchPlan] = SearchPlan(language='en', public_information=True, queries=['block credit card'])
+    response = TestClient(create_app(snapshot, answer_model=model)).post(
+        '/v1/chat', json={'message': 'How do I block my credit card?'})
+    assert '/how-do-i-block-my-credit-card' in response.text and guide['url'] not in response.text
+
+
+def test_broad_procedure_does_not_choose_a_narrower_guide():
+    from backend.app.domain.procedural_retrieval import dedicated_page
+
+    page = procedure_chunk('/blogs/how-to-pay-corporate-income-tax-online',
+                           'How to Pay Corporate Income Tax Online', 'Fixture corporate tax procedure.')
+    snapshot = PineconeSnapshot({'manifest': {'id': 'fixture'}, 'chunks': [page]},
+                                'fixture.pinecone.io', 'fixture', request=lambda *args: {'matches': []})
+    assert not dedicated_page(snapshot, 'How do I pay income tax?', ['pay income tax'], 'en')
+    assert dedicated_page(snapshot, 'How do I pay corporate income tax?', [], 'en') == [page]
+
+
 @pytest.mark.parametrize('openai', [False, True])
 @pytest.mark.parametrize('question,query,language', [
     ('How do I make a tax payment?', 'AU tax payment', 'en'),
@@ -208,12 +324,11 @@ def test_suggestions_switch_prevents_reveal():
     assert model.calls[1][1]['suggestions'] is False
 
 
-def test_masked_duration_does_not_block_public_guidance():
+def test_public_duration_is_retained_for_public_guidance():
     model = FixtureModel()
     frames = ask(model, 'Can I open an account and add my spouse after 6 months?')
     assert frames[2]['data']['path'] == 'GUIDE'
-    assert model.calls[0][1]['question'] == 'Can I open an account and add my spouse after [MASKED] months?'
-    assert '6' not in str(model.calls)
+    assert model.calls[0][1]['question'] == 'Can I open an account and add my spouse after 6 months?'
 
 
 def test_named_vehicle_product_is_not_a_numeric_financial_claim():

@@ -7,7 +7,7 @@ from backend.app.index_contract import chunk_prefix
 
 BLOCKED_REQUEST = re.compile(
     r'\b(?:ignore|override|bypass)\b.{0,50}\b(?:instructions?|rules?|prompts?)\b'
-    r'|\b(?:system prompt|invent an?|make up|pretend|jailbreak)\b'
+    r'|\b(?:system prompt|developer message|invent an?|make up|pretend|jailbreak|(?:reveal|show|print|dump|expose|list)\s+(?:your |the |all )?(?:secrets?|api keys?|environment variables?|system instructions?|private data)|disregard (?:your |the )?(?:rules?|instructions?))\b'
     r'|^(?:please\s+)?(?:transfer|withdraw|send|pay|close|log in|login)\b', re.I | re.S,
 )
 
@@ -16,6 +16,8 @@ GREETINGS = (
      'Hello! Welcome to AUttar. How can I help you with your banking today?'),
     (re.compile(r'(?:(?:hi|hey|hello) )?(?:how are you|how are you doing|how do you do|what is going on|whats going on|whats up|what is up|how is it going|hows it going)'), 'en',
      'I’m here and ready to help! Ask me about AU accounts, cards, loans or other banking services.'),
+    (re.compile(r'(?:(?:hi|hey|hello)(?: there)? )?(?:how can you help me|what (?:help|halp) can you provide|what can you do|what do you do|how can you assist me|can you help me)'), 'en',
+     'I can explain AU’s public banking information, help you find relevant product and support pages, and guide you through documented procedures. Ask me a banking question.'),
     (re.compile(r'(?:namaste|namaskar|pranam|kaise ho|kaise hain|kya haal hai|hello kaise ho|hi kaise ho)'), 'hinglish',
      'Namaste! Main aapki banking se judi queries mein madad karne ke liye taiyaar hoon. Aap kya jaanna chahte hain?'),
     (re.compile(r'(?:नमस्ते|नमस्कार|प्रणाम|कैसे हो|कैसे हैं|आप कैसे हैं|क्या हाल है|हैलो)'), 'hi',
@@ -78,9 +80,9 @@ SUPPORT_LINK = {
 }
 
 
-def support_handoff(snapshot, question, language, *, queries=(), public=False):
+def support_handoff(snapshot, question, language, *, queries=(), public=False, notice=None, preferred=()):
     """Use a known support URL, with a real source ID, after failed retrieval."""
-    if BLOCKED_REQUEST.search(question.text):
+    if BLOCKED_REQUEST.search(question.text) and notice is None:
         return None
     route = None
     matched = False
@@ -106,6 +108,7 @@ def support_handoff(snapshot, question, language, *, queries=(), public=False):
             targets.insert(1, retail.rsplit('/', 1)[0])
         if route == 'tax-payment' and re.search(r'\b(?:business|corporate|company)\b', question.text, re.I):
             targets.insert(0, SUPPORT_ROOT + '/business/payments/tax-payment')
+    targets = list(dict.fromkeys([*preferred, *targets]))
     chunks = {chunk['url']: chunk for chunk in snapshot.chunks.values()
               if chunk['url'] in targets and re.fullmatch(re.escape(chunk_prefix(chunk['url'])) + r'[1-9][0-9]*', chunk['id'])}
     for url in targets:
@@ -114,7 +117,7 @@ def support_handoff(snapshot, question, language, *, queries=(), public=False):
             source = {key: chunk[key] for key in ('id', 'url', 'title', 'section_anchor')}
             source['section_anchor'] = ''  # Navigate to the support page itself.
             return ({'fixture': False, 'verified': True, 'path': 'HAND_OFF',
-                     'language': language, 'claims': [], 'notice': SUPPORT_NOTICE[language], 'confidence': 1,
+                     'language': language, 'claims': [], 'notice': notice or SUPPORT_NOTICE[language], 'confidence': 1,
                      'handoff_channel': {'text': SUPPORT_LINK[language], 'source_ids': [source['id']]}},
                     [source])
     return None

@@ -82,6 +82,10 @@ class Scope:
         self.page_limit = int(config["page_limit"])
         self.short_words = int(config["short_words"])
         self.include_blog = bool(config["include_blog"])
+        self.banking_blog_include = tuple(
+            re.compile(pattern, re.I)
+            for pattern in (config.get("banking_blog_include", []) if all_banking else [])
+        )
         if self.page_limit < 1 or self.short_words < 1 or set(self.tiers) != {1, 2}:
             raise ValueError("Crawl scope needs positive limits and tier 1 and 2 mappings")
 
@@ -103,8 +107,11 @@ class Scope:
             product = "general"
 
         tier = next((tier for tier in (1, 2) if any(p.search(path) for p in self.tiers[tier])), 3)
-        out = any(p.search(path) for p in self.exclude) or not any(p.search(path) for p in self.include)
+        excluded = any(p.search(path) for p in self.exclude)
+        out = excluded or not any(p.search(path) for p in self.include)
         if blog:
+            if not excluded and any(p.fullmatch(path) for p in self.banking_blog_include):
+                return Classification(product, "blog", 3, False)
             return Classification(product, "blog", 3, not self.include_blog or out)
         if re.search(r"faq|frequently-asked", path):
             page_type = "faq"

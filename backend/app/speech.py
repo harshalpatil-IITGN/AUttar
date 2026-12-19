@@ -91,7 +91,8 @@ def install_speech(app, *, fixture=False, settings=None, transcribe=None):
                     return error('speech_failed', 502)
                 masked = mask_question(raw)
                 del raw
-                return JSONResponse({'text': masked.text, 'sensitive': masked.sensitive},
+                return JSONResponse({'text': '[Sensitive question omitted]' if masked.sensitive else masked.text,
+                                     'sensitive': masked.sensitive},
                                     headers={'Cache-Control': 'no-store'})
             except Exception as exc:
                 code = str(exc) if isinstance(exc, RuntimeError) else ''

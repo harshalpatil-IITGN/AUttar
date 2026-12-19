@@ -65,6 +65,10 @@ class OpenAIChat:
 
     def complete(self, prompt: str, data: dict, output: type[Output], *, draft=False) -> Output:
         settings = self.settings
+        schema = output.model_json_schema()
+        # Structured Outputs requires every property to be present. The plan
+        # model's default preserves compatibility with local fixture callers.
+        schema['required'] = list(schema['properties'])
         body = {
             'model': settings.model,
             'messages': [{'role': 'system', 'content': prompt},
@@ -72,9 +76,9 @@ class OpenAIChat:
             'reasoning_effort': 'none', 'store': False,
             'temperature': settings.temperature if draft else 0,
             'top_p': settings.top_p if draft else 1,
-            'max_completion_tokens': settings.max_tokens if draft else 384,
+            'max_completion_tokens': settings.max_tokens if draft else (1200 if output.__name__.endswith('SearchPlan') else 384),
             'response_format': {'type': 'json_schema', 'json_schema': {
-                'name': output.__name__, 'strict': True, 'schema': output.model_json_schema(),
+                'name': output.__name__, 'strict': True, 'schema': schema,
             }},
         }
         try:
