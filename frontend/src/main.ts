@@ -4,7 +4,7 @@ import { LOADER_STYLES } from '../../widget/src/loader-styles'
 const host = document.querySelector<HTMLElement>('#chat')!
 const shadow = host.attachShadow({ mode: 'open' })
 const style = document.createElement('style')
-style.textContent = LOADER_STYLES + ':host {height:100%; min-height:0;} .panel.fullpage {position:relative; inset:auto; width:100%; max-height:none; height:100%; border:0; border-radius:0; box-shadow:none;} .panel.fullpage header {display:none} .fullpage .body {padding:28px max(24px, calc((100% - 860px)/2));} .fullpage form {padding:20px max(24px, calc((100% - 860px)/2)); border-top:1px solid #e7ddec;} .fullpage .message {max-width:90%;} .fullpage .status:empty {display:none;}'
+style.textContent = LOADER_STYLES + ':host {height:100%; min-height:0;} .panel.fullpage {position:relative; inset:auto; width:100%; max-height:none; height:100%; border:0; border-radius:0; box-shadow:none;} .panel.fullpage header {display:none} .fullpage .body {padding:28px max(24px, calc((100% - 860px)/2));} .fullpage form {padding:10px max(16px, calc((100% - 860px)/2)); border-top:1px solid #e7ddec;} .fullpage .message {max-width:90%;} .fullpage .status:empty {display:none;}'
 shadow.append(style)
 const historySection = document.querySelector<HTMLElement>('.history')!
 const historyList = document.querySelector<HTMLUListElement>('#history-list')!

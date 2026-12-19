@@ -3,10 +3,11 @@
 import re
 
 from backend.app.domain.live_snapshot import LiveSnapshot
-from backend.app.domain.conversation import BLOCKED_REQUEST, greeting, support_handoff
+from backend.app.domain.conversation import greeting, support_handoff
 from backend.app.domain.question_topic import question_topic
 from backend.app.domain.language import detect_language
 from backend.app.domain.procedural_retrieval import dedicated_page, guide_handoff
+from backend.app.domain.request_policy import early_reason, expand_abbreviations, refusal_for
 from backend.app.guardrails.mask import MaskedInput, mask_question
 from backend.app.verify.number_lock import contains_number
 
@@ -55,8 +56,11 @@ def answer_masked_query(snapshot: LiveSnapshot, question: MaskedInput, locale: s
         "fixture": False, "verified": True, "path": "CANNOT_FIND", "language": locale,
         "claims": [], "notice": REFUSALS[locale], "confidence": 0,
     }
-    if question.sensitive or BLOCKED_REQUEST.search(question.text):
-        return answer, []
+    reason = early_reason(question)
+    if reason:
+        response, sources, _ = refusal_for(snapshot, question, locale, reason)
+        return response, sources
+    question = mask_question(expand_abbreviations(question.text))
     fallback = lambda: support_handoff(snapshot, question, locale) or (answer, [])
     if locale != "en":
         return fallback()

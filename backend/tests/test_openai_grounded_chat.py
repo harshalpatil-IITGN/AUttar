@@ -324,12 +324,11 @@ def test_suggestions_switch_prevents_reveal():
     assert model.calls[1][1]['suggestions'] is False
 
 
-def test_masked_duration_does_not_block_public_guidance():
+def test_public_duration_is_retained_for_public_guidance():
     model = FixtureModel()
     frames = ask(model, 'Can I open an account and add my spouse after 6 months?')
     assert frames[2]['data']['path'] == 'GUIDE'
-    assert model.calls[0][1]['question'] == 'Can I open an account and add my spouse after [MASKED] months?'
-    assert '6' not in str(model.calls)
+    assert model.calls[0][1]['question'] == 'Can I open an account and add my spouse after 6 months?'
 
 
 def test_named_vehicle_product_is_not_a_numeric_financial_claim():

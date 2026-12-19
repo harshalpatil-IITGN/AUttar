@@ -42,4 +42,9 @@ describe('visible question privacy', () => {
     expect(visible).not.toMatch(/\p{Nd}/u)
     expect(visible).toContain('[hidden]')
   })
+  it('retains public tenures and percentages while redacting unlabeled long identifiers', () => {
+    expect(displayQuestion('Does a 1-year FD pay 10%?')).toBe('Does a 1-year FD pay 10%?')
+    expect(displayQuestion('For ₹50,000 over 6 months')).toBe('For ₹50,000 over 6 months')
+    expect(displayQuestion('My reference 1234-5678-9012')).not.toContain('1234')
+  })
 })

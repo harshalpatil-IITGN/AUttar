@@ -1,5 +1,21 @@
 # AUttar status
 
+- **Built** - Workbook breaktest regressions add contextual input-number masking,
+  credential and private account lookup guards, suspicious URL rejection,
+  rate speculation refusal and official support navigation, safety and
+  rephrasing messages, shorthand expansion, and ordered independent answer
+  verification for up to six subrequests with explicit outstanding-question
+  guidance. Public FD certificate procedures remain eligible. Both chat
+  surfaces have the supplied full AU bank mark in the logo, inline send/mic
+  controls, the banking/AI disclaimer and source-link loading feedback.
+  Verification: 248 backend tests (26 workbook-related regressions), 27 widget
+  tests, TypeScript check and both production builds passed. Desktop and mobile
+  layouts were checked with synthetic SSE. Live provider quality and real audio
+  remain unverified for this release. The existing 2,000-character input limit
+  remains in effect. The additional locale contract extension and reviewed
+  numeric financial output are pending. See the
+  [breaktesting review and local test steps](Test_docs/BREAKTEST_IMPLEMENTATION.md).
+
 - **Built** - Dedicated procedure page retrieval uses title/URL action and
   service matches in the pinned corpus, then supplies the page's passages in
   document order for verified drafting. Unverified procedures can link to the
