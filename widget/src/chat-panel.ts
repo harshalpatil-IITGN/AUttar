@@ -152,7 +152,7 @@ export class ChatPanel {
       }, (seconds, limit) => {
         if (generation !== this.voiceGeneration) return
         this.voiceState = 'recording'
-        this.setVoiceLabel(`Stop recording · ${seconds}/${limit}s`, `${seconds}/${limit}s`)
+        this.setVoiceLabel(`Stop recording · ${seconds}/${limit}s`, `${seconds}/${limit}s Stop`)
       })
         .then(text => {
           if (generation === this.voiceGeneration && text !== null) {

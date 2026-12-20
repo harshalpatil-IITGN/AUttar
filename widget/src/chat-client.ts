@@ -160,7 +160,7 @@ export function toView(result: VerifiedResult): AnswerView {
       if (!source) throw new ChatError('unresolved_source')
       if (!sourceHref(source)) throw new ChatError('unsafe_source_url')
       const url = new URL(source.url)
-      if (!answer.fixture && (!['www.au.bank.in', 'www.aubank.in'].includes(url.hostname) ||
+      if (!answer.fixture && (!['www.au.bank.in', 'au.bank.in', 'www.aubank.in', 'offers.au.bank.in'].includes(url.hostname) ||
           url.username || url.password || url.port && url.port !== '443')) throw new ChatError('unsafe_source_url')
       return source
     }),

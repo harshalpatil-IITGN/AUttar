@@ -13,6 +13,8 @@ import {
   conversationsView, healthView, languagesView, overviewView, performanceView, retrievalView, securityView, settingsView,
 } from './views/pages'
 import { applyToggle, nextExpanded } from './toggle'
+import { pipelineProgress, pipelineView, type PipelinePage } from './views/pipeline'
+import { savedHistorySummary, savedReviewView, type SavedHistory, type SavedReviewPage } from './views/saved-review'
 
 const api = createClient()
 const app = document.querySelector<HTMLElement>('#app')!
@@ -42,6 +44,10 @@ interface State {
   saving: boolean
   settingsNotice: string | null
   pendingRender: boolean
+  pipeline: PipelinePage | null
+  startingPipeline: boolean
+  savedHistory: SavedHistory | null
+  savedReview: SavedReviewPage | null
 }
 
 const state: State = {
@@ -51,6 +57,8 @@ const state: State = {
   bench: { dataset: 'dev', confirming: false, busy: false, category: '', verdict: '', openCase: null, notice: null, selectedRun: null },
   benchData: { datasets: null, runs: null, detail: null, results: null },
   audit: null, probing: false, saving: false, settingsNotice: null, pendingRender: false,
+  pipeline: null, startingPipeline: false,
+  savedHistory: null, savedReview: null,
 }
 let timer: number | undefined
 let inFlight: AbortController | undefined
@@ -71,6 +79,9 @@ function pausedReason(): string | null {
 function renderLogin(error: string | null = null, busy = false): void {
   stopPolling()
   state.session = null
+    state.savedReview = null
+    state.savedHistory = null
+    state.pipeline = null
   lastRendered = ''
   app.innerHTML = loginView(error, busy).value
   app.querySelector<HTMLInputElement>('input[name="username"]')?.focus()
@@ -79,7 +90,7 @@ function renderLogin(error: string | null = null, busy = false): void {
 function renderShell(): void {
   app.innerHTML = html`<div class="layout${state.sidebarCollapsed ? ' nav-collapsed' : ''}">
     ${sidebar(state.route, state.sidebarCollapsed)}
-    <div class="main-column"><div id="header-slot"></div><div id="banner-slot"></div><main id="content" tabindex="-1"><p class="muted">Loading…</p></main></div>
+    <div class="main-column"><div id="header-slot"></div><div id="banner-slot"></div><div id="pipeline-slot"></div><main id="content" tabindex="-1"><p class="muted">Loading…</p></main></div>
   </div>`.value
   lastRendered = ''
   renderHeader()
@@ -111,6 +122,7 @@ function renderHeader(): void {
   if (ago && ago.textContent !== text) ago.textContent = text
   document.querySelector('#updated-item')?.setAttribute('title', state.lastUpdated ? timestamp(state.lastUpdated) : 'No successful update yet')
   patch(document.querySelector('#banner-slot'), banner(state.connection, state.error).value)
+  patch(document.querySelector('#pipeline-slot'), pipelineProgress(state.pipeline).value)
 }
 
 function view(): SafeHtml | null {
@@ -119,13 +131,15 @@ function view(): SafeHtml | null {
   const context = { definitions, expanded: state.expanded, range: range(), now: Date.now() }
   const data = state.data[state.route]
   switch (state.route) {
-    case 'overview': return data ? overviewView(data as Overview, context) : null
+    case 'overview': return data ? html`${overviewView(data as Overview, context)}${savedHistorySummary(state.savedHistory)}` : null
     case 'performance': return data ? performanceView(data as MetricsPage, context) : null
     case 'benchmark': return benchmarkView(state.benchData, state.bench, definitions)
+    case 'pipeline': return state.pipeline ? pipelineView(state.pipeline, state.startingPipeline) : null
+    case 'saved-review': return state.savedHistory ? savedReviewView(state.savedHistory, state.savedReview) : null
     case 'retrieval': return data ? retrievalView(data as RetrievalPage, context) : null
     case 'security': return data ? securityView(data as SecurityPage, context) : null
     case 'languages': return data ? languagesView(data as LanguagesPage, context) : null
-    case 'conversations': return data ? conversationsView(data as ConversationsPage, context) : null
+    case 'conversations': return data ? html`${conversationsView(data as ConversationsPage, context)}${savedHistorySummary(state.savedHistory)}` : null
     case 'health': return data ? healthView(data as HealthPage, context, state.probing) : null
     case 'settings': return data ? settingsView(data as SettingsPage, state.audit, state.saving, state.settingsNotice) : null
   }
@@ -201,6 +215,8 @@ async function load(signal: AbortSignal): Promise<void> {
     case 'overview': state.data.overview = await api.get<Overview>('/dashboard/overview', query, signal); break
     case 'performance': state.data.performance = await api.get<MetricsPage>('/dashboard/metrics', query, signal); break
     case 'benchmark': await loadBenchmark(signal); break
+    case 'pipeline': break
+    case 'saved-review': break
     case 'retrieval': state.data.retrieval = await api.get<RetrievalPage>('/dashboard/retrieval', query, signal); break
     case 'security': state.data.security = await api.get<SecurityPage>('/dashboard/security',
       { ...query, page: state.pages.security ?? 1, page_size: 20 }, signal); break
@@ -216,6 +232,14 @@ async function load(signal: AbortSignal): Promise<void> {
       state.audit = audit
     }
   }
+  if (route === 'overview' || route === 'conversations' || route === 'saved-review') {
+    state.savedHistory = await api.get<SavedHistory>('/dashboard/saved-history', { range: route === 'saved-review' ? 'all' : range(route) }, signal)
+    if (route === 'saved-review') {
+      state.savedReview = state.savedHistory.review_enabled
+        ? await api.get<SavedReviewPage>('/dashboard/saved-review', { page: state.pages.saved ?? 1, page_size: 10 }, signal) : null
+    }
+  }
+  state.pipeline = await api.get<PipelinePage>('/dashboard/pipeline', undefined, signal)
   const session = await api.get<Session>('/auth/session', undefined, signal)
   state.session = session
 }
@@ -344,6 +368,8 @@ function setSidebar(collapsed: boolean): void {
 window.matchMedia('(max-width: 900px)').addEventListener('change', (event) => { if (event.matches) setSidebar(true) })
 
 const handlers: Record<string, (element: HTMLElement) => void | Promise<void>> = {
+  'saved-prev': () => setPage('saved', Math.max(1, (state.pages.saved ?? 1) - 1)),
+  'saved-next': () => setPage('saved', (state.pages.saved ?? 1) + 1),
   boot: () => boot(),
   retry: () => refreshNow(),
   logout: () => act(async () => {
@@ -469,6 +495,38 @@ document.addEventListener('submit', (event) => {
     return
   }
   if (!form.reportValidity()) return
+  if (kind === 'saved-score') {
+    const id = form.dataset.turn!
+    void act(async () => {
+      await api.put(`/dashboard/saved-review/${encodeURIComponent(id)}`, {
+        correctness: Number(data.get('correctness')), completeness: Number(data.get('completeness')),
+        citations_correct: Number(data.get('citations_correct')), claims_unsupported: Number(data.get('claims_unsupported')),
+      })
+      ;(document.activeElement as HTMLElement | null)?.blur()
+      await refreshNow()
+    })
+    return
+  }
+  if (kind === 'pipeline') {
+    const mode = String(data.get('mode'))
+    const limit = data.get('limit') ? Number(data.get('limit')) : null
+    if (limit !== null && mode !== 'crawl') {
+      state.error = 'A URL limit is available for crawl-only testing.'
+      renderHeader()
+      return
+    }
+    void act(async () => {
+      state.startingPipeline = true
+      renderContent(true)
+      try {
+        await api.post('/dashboard/pipeline', { mode, confirm: true, ocr: data.get('ocr') !== null, limit })
+      } finally {
+        state.startingPipeline = false
+      }
+      await refreshNow()
+    })
+    return
+  }
   const runId = state.benchData.detail?.run.id
   if (kind === 'settings') {
     void act(async () => {

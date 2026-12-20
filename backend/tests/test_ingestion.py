@@ -121,7 +121,7 @@ def test_sitemap_only_discovers_metadata_and_excludes_blog(tmp_path, scope):
 
 def test_wider_banking_scope_ingests_selected_procedure_blog(tmp_path, scope):
     selected = BASE + '/blogs/how-to-cancel-a-credit-card'
-    unrelated = BASE + '/blogs/savings-guide'
+    unrelated = BASE + '/blogs/team-celebration'
     inventory = tmp_path / 'urls.csv'
     inventory.write_text(f'url,page_type\n{selected},blog\n{unrelated},blog\n', encoding='utf-8')
     banking = Scope.load(CONFIG, all_banking=True)

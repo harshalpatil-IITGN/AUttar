@@ -4,6 +4,7 @@ param(
     [string]$Command,
     [int]$Limit,
     [switch]$AllBanking,
+    [switch]$Ocr,
     [string]$Scope = "/",
     [int]$RunId
 )
@@ -27,6 +28,7 @@ try {
     if ($AllBanking -and $Command -in @("discover", "plan", "run")) {
         $cli += "--all-banking"
     }
+    if ($Ocr -and $Command -in @("run", "pipeline")) { $cli += "--ocr" }
     & $python -B -m backend.app.ingestion.cli @cli
     exit $LASTEXITCODE
 } finally {

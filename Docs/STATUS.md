@@ -1,7 +1,77 @@
 # AUttar status
 
-- **Built** - An admin portal (`admin/`) and live evaluation dashboard, committed locally on branch
-  rishabh/admin-dashboard. Not pushed or deployed. Admin accounts come from a CLI and use server-side
+## Current capabilities - 20 December 2026
+
+AUttar provides cited conversational search over approved public AU pages and
+PDFs through a full-page frontend and embeddable widget. English, Hindi and
+Hinglish are supported, with optional tap-to-talk voice input, ordered compound
+questions, recent conversation context, clarifying questions, official support
+handoffs, and conservative source-bound numerical answers. Input masking,
+private-account restrictions and verification before display are enforced.
+The full-page frontend saves browser-owned chats for up to 90 days. Account
+access, transactions and personalized advice remain outside the current scope.
+
+The local protected admin includes operational telemetry, benchmark evaluation,
+independent saved-chat ratings, and a server-owned crawl/ingest/publication job
+with persisted progress and batch ETA. Selective local OCR can ingest safety
+poster text with a parent-page citation. The live eligibility and OCR checks
+passed. Full refresh, cloud publication and deployment of this release remain
+pending. The latest recorded checks passed 348 backend, 35 admin and 27 widget
+tests and all three builds. Human accuracy scores remain pending ratings.
+
+The development launcher now exports AUTTAR_ENVIRONMENT=development for its
+backend process. Both requested local operator accounts have hashed credentials
+in the local admin database. The account names identify independent reviewers;
+separate role-based permissions remain future work. Credentials are excluded
+from source artifacts and deployment packages.
+
+## Future scope
+
+- [Official AU full-page integration](future_scope/FRONTEND_INTEGRATION.md) covers
+  bank-managed hosting, routing, staging validation and rollout.
+- [Official AU widget integration](future_scope/WIDGET_INTEGRATION.md) covers a
+  versioned embed release, host policies, accessibility and shared APIs.
+- [User identity and history](future_scope/USER_IDENTITY_AND_CHAT_HISTORY.md)
+  covers optional guest recovery, verified bank identity, retention and scaling.
+- [Multilingual input/output](future_scope/MULTILINGUAL_INPUT_OUTPUT.md) covers
+  Marathi, Gujarati and Rajasthani first, wider Indian languages, consistent
+  output, voice quality and per-language evaluation before release.
+
+## Implementation and verification record
+
+- **Built** - The submission evidence includes the
+  [25-case breaktest observations CSV](Test_docs/AUTTAR_BREAKTEST_OBSERVATIONS.csv),
+  [14-slide pitch deck](Task_docs/AUttar_Pitch.pptx), and
+  [six-minute demonstration script](Task_docs/AUttar_Demo_Script.md).
+  The CSV distinguishes fixture regression results, recorded provider checks
+  and outstanding live acceptance tests. The Windows backend check reran all
+  348 tests successfully during the local crawl. The crawl and live deployment
+  were left untouched. The [live-update guide](LIVE_UPDATES.md) now documents
+  code-only deployment independently of the local crawl and the subsequent
+  reviewed corpus promotion.
+
+- **Built** - Rishabh's admin dashboard branch
+  (5353d19) is integrated into the local working branch. Saved-chat counts and
+  local-only independent review use retained masked interactions. Future traffic
+  uses the dashboard telemetry and benchmark evaluation stores. The protected
+  Crawl & Ingest Pipeline persists server-side progress, stages, OCR counters,
+  batch ETA and results. It refreshes previously indexed addresses, admits the
+  explicit public offers origin and uses selective local OCR for AU asset
+  renditions. Exact source-bound numerical claims, descriptive category evidence,
+  clarifying questions and the recording Stop label are implemented. Targeted
+  live run 10 extracted a money-mule passage from the homepage safety banner;
+  the offers origin was blocked by the site. Discovery found 3,214 URLs, of
+  which 2,502 are eligible under the expanded public banking scope. A real
+  OpenAI/Pinecone eligibility retest returned six cited criteria with the age
+  ranges. The OCR-evidence-only OpenAI check returned the money-mule definition
+  with the homepage citation, and the retained-history query counted 50 actual
+  saved turns with no ratings yet. Verification: 348 backend tests, 35 admin
+  tests, 27 widget tests, admin/widget TypeScript checks and all three production
+  builds passed. Full cloud synchronization and
+  deployment are pending. See [admin and corpus sync runbook](ADMIN_CORPUS_SYNC.md).
+
+- **Built** - An admin portal (`admin/`) and live evaluation dashboard, originally developed by Rishabh
+  and fetched from the published interface-mock-chat branch. Live deployment is pending. Admin accounts come from a CLI and use server-side
   sessions with HttpOnly SameSite=Strict cookies, a CSRF header, rate limits and an audit log. Telemetry
   records outcome codes, timings, counts and security labels for each /v1/chat request, never question
   text. A test confirms the SSE output is unchanged. The benchmark development set is the unchanged
@@ -19,6 +89,15 @@
   and frontend TypeScript checks, admin and frontend production builds, and a browser check of the
   admin build against a synthetic local snapshot. Remaining: Harshal moving the proposed schema into
   contracts/, review of the labels, and real ratings. See [admin/README.md](../admin/README.md).
+- **Planned** - Future official AU website integration is documented separately for the
+  [full-page frontend](future_scope/FRONTEND_INTEGRATION.md) and
+  [embeddable widget](future_scope/WIDGET_INTEGRATION.md). The
+  [user identity and chat history plan](future_scope/USER_IDENTITY_AND_CHAT_HISTORY.md)
+  covers guest recovery, future verified AU identity, retention and history isolation.
+  The [multilingual plan](future_scope/MULTILINGUAL_INPUT_OUTPUT.md) addresses
+  reply-language consistency, additional Indian languages, voice and evaluation.
+  These are implementation proposals; official integration, identity changes and
+  expanded locale support remain pending.
 
 - **Built** - Workbook breaktest regressions add contextual input-number masking,
   credential and private account lookup guards, suspicious URL rejection,
@@ -207,7 +286,7 @@
 - **Built** — PowerShell builds and validates a Pinecone E5 passage snapshot from the reviewed local corpus. The CLI can submit passages for hosted embedding, search with the same model, and archive the passage snapshot to S3 with a restore hash check. Authenticated cloud verification is pending.
 - **Planned** — Wire multilingual retrieval and verified Hindi and Hinglish answers into the widget.
 
-## Data · Siddhi
+### Crawl and ingestion - Harshal
 
 - **Built** — Phase 2A sitemap inventory, scoped crawl, local snapshot ingestion and SQLite reporting. Synthetic tests cover host redirects, robots, retry and site-block behavior, conditional recrawls, canonical chunk replacement and tombstones, HTML accordions, PDF tables, and deduplication.
 - **Stubbed** — Product and language labels use URL path and text heuristics. Pages with unusually short HTML text are reported for review.

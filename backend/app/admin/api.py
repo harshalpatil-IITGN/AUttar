@@ -29,6 +29,8 @@ from backend.app.evaluation.runner import BenchmarkBusy, BenchmarkRunner, refres
 from . import analytics
 from .auth import PRIVATE, AdminAuth, Identity, RateLimiter
 from .health import HealthChecker, openai_probe, pinecone_probe
+from .pipeline import PipelineBusy
+from .saved_review import SavedReview
 
 logger = logging.getLogger(__name__)
 ENVIRONMENTS = ('development', 'staging', 'production')
@@ -52,9 +54,27 @@ class RunRequest(StrictBody):
     confirm: Literal[True]
 
 
+class PipelineRequest(StrictBody):
+    mode: Literal['crawl', 'publish', 'pipeline']
+    confirm: Literal[True]
+    ocr: bool = False
+    limit: Annotated[int, Field(ge=1, le=10000)] | None = None
+
+    @model_validator(mode='after')
+    def valid_limit(self):
+        if self.limit is not None and self.mode != 'crawl':
+            raise ValueError('A bounded crawl cannot publish')
+        return self
+
+
 class ScoreRequest(StrictBody):
     correctness: Annotated[int, Field(ge=0, le=2)]
     completeness: Annotated[int, Field(ge=0, le=2)]
+
+
+class SavedScoreRequest(ScoreRequest):
+    citations_correct: Annotated[int, Field(ge=0, le=100)]
+    claims_unsupported: Annotated[int, Field(ge=0, le=100)]
 
 
 class ReviewRequest(StrictBody):
@@ -107,7 +127,7 @@ def history_aggregates(database, since):
 
 
 def install_admin(app, *, data_dir: Path, snapshot, produce, describe, answer_model=None,
-                  history_database=None, crawl_database=None, speech_enabled=False, probes=None):
+                  history_database=None, crawl_database=None, speech_enabled=False, probes=None, pipeline=None):
     data_dir = Path(data_dir)
     environment = environment_name()
     admin_store = AdminStore(data_dir / 'admin.db')
@@ -115,6 +135,7 @@ def install_admin(app, *, data_dir: Path, snapshot, produce, describe, answer_mo
                                        if key in DEFAULT_SETTINGS}}
     telemetry = TelemetryStore(data_dir / 'telemetry.db', retention_days=stored['telemetry_retention_days'])
     evaluation = EvaluationStore(data_dir / 'evaluation.db')
+    saved_review = SavedReview(history_database)
     limiter = RateLimiter()
     auth = AdminAuth(admin_store, limiter=limiter, environment=environment)
     runner = BenchmarkRunner(evaluation, produce=produce, snapshot=snapshot, describe=describe)
@@ -126,9 +147,8 @@ def install_admin(app, *, data_dir: Path, snapshot, produce, describe, answer_mo
             probes['openai'] = lambda: openai_probe(answer_model.settings)
     health = HealthChecker(describe=describe, snapshot=snapshot, telemetry=telemetry,
                            crawl_database=crawl_database, speech_enabled=speech_enabled, probes=probes)
-    titles = {}
-    for chunk in snapshot.chunks.values():
-        titles.setdefault(chunk['url'], chunk.get('title', ''))
+    from threading import Lock
+    work_lock = Lock()
     last_security_read = {}
 
     def reader(request: Request) -> Identity:
@@ -271,6 +291,7 @@ def install_admin(app, *, data_dir: Path, snapshot, produce, describe, answer_mo
         history = evaluation.metric_history()
         latest = latest_cards(history)
         benchmark = next(card for card in latest if card['metric_id'] == 'retrieval_relevance')
+        titles = {chunk['url']: chunk.get('title', '') for chunk in snapshot.chunks.values()}
         return private({'generated_at': iso(), 'range': range,
                         'live': analytics.retrieval(live_rows(range), titles), 'benchmark': benchmark})
 
@@ -310,6 +331,35 @@ def install_admin(app, *, data_dir: Path, snapshot, produce, describe, answer_mo
         return private({'generated_at': iso(), 'range': range,
                         **analytics.conversations(live_rows(range), range,
                                                   history_aggregates(history_database, since))})
+
+    def local_review(request: Request):
+        return (environment == 'development' and request.url.scheme == 'http'
+                and request.url.hostname in {'127.0.0.1', 'localhost', '::1'}
+                and request.client is not None and request.client.host in {'127.0.0.1', '::1'})
+
+    @board.get('/saved-history')
+    def saved_history(request: Request, _: Reader, range: RangeKey = 'all'):
+        return private({'available': saved_review.available, 'review_enabled': saved_review.available and local_review(request),
+                        'summary': saved_review.aggregates(analytics.since_for(range))})
+
+    @board.get('/saved-review')
+    def saved_review_page(request: Request, identity: Reader, paging: Paging):
+        if not local_review(request) or not saved_review.available:
+            raise HTTPException(403, 'saved_review_local_only', headers=PRIVATE)
+        admin_store.audit(identity.username, 'saved_review_read', f'page={paging[0]}')
+        return private(saved_review.page(identity.username, *paging))
+
+    @board.put('/saved-review/{interaction_id}')
+    def saved_review_score(interaction_id: CaseId, body: SavedScoreRequest, request: Request, identity: Writer):
+        if not local_review(request) or not saved_review.available:
+            raise HTTPException(403, 'saved_review_local_only', headers=PRIVATE)
+        try:
+            if not saved_review.rate(interaction_id, identity.username, body.model_dump()):
+                raise HTTPException(404, 'review_not_found', headers=PRIVATE)
+        except ValueError:
+            raise HTTPException(422, 'review_counts_exceed_totals', headers=PRIVATE) from None
+        admin_store.audit(identity.username, 'saved_review_score', f'interaction={interaction_id}')
+        return private({'saved': True})
 
     @board.get('/health')
     def system_health(_: Reader):
@@ -366,6 +416,26 @@ def install_admin(app, *, data_dir: Path, snapshot, produce, describe, answer_mo
         items, total = admin_store.audit_rows(limit=size, offset=(page - 1) * size)
         return private({'items': items, 'page': page, 'page_size': size, 'total': total})
 
+    @board.get('/pipeline')
+    def pipeline_status(_: Reader):
+        return private(pipeline.status() if pipeline else {
+            'enabled': False, 'publish_enabled': False, 'publish_namespace': None,
+            'ocr_available': False, 'jobs': [], 'last_crawl': None})
+
+    @board.post('/pipeline', status_code=202)
+    def start_pipeline(body: PipelineRequest, identity: Writer):
+        with work_lock:
+            if runner_busy():
+                raise HTTPException(409, 'benchmark_running', headers=PRIVATE)
+            if pipeline is None:
+                raise HTTPException(409, 'pipeline_unavailable', headers=PRIVATE)
+            try:
+                job = pipeline.start(mode=body.mode, ocr=body.ocr, limit=body.limit)
+            except (PipelineBusy, ValueError) as error:
+                raise HTTPException(409, str(error), headers=PRIVATE) from None
+        admin_store.audit(identity.username, 'pipeline_started', f"mode={body.mode} job={job['id']}")
+        return private(job, status_code=202)
+
     # Benchmark -------------------------------------------------------------
     bench = APIRouter(prefix='/v1/admin/benchmark')
 
@@ -401,16 +471,19 @@ def install_admin(app, *, data_dir: Path, snapshot, produce, describe, answer_mo
 
     @bench.post('/runs', status_code=202)
     def start_run(body: RunRequest, identity: Writer):
-        if runner_busy():
-            raise HTTPException(409, 'benchmark_running', headers=PRIVATE)
-        if not limiter.hit('benchmark-start', 3, 3600):
-            raise HTTPException(429, 'benchmark_rate_limited', headers={**PRIVATE, 'Retry-After': '1200'})
-        try:
-            run_id = runner.start(body.dataset, identity.username)
-        except BenchmarkBusy:
-            raise HTTPException(409, 'benchmark_running', headers=PRIVATE) from None
-        except (OSError, datasets.DatasetError):
-            raise HTTPException(409, 'dataset_unavailable', headers=PRIVATE) from None
+        with work_lock:
+            if pipeline and pipeline.running():
+                raise HTTPException(409, 'pipeline_running', headers=PRIVATE)
+            if runner_busy():
+                raise HTTPException(409, 'benchmark_running', headers=PRIVATE)
+            if not limiter.hit('benchmark-start', 3, 3600):
+                raise HTTPException(429, 'benchmark_rate_limited', headers={**PRIVATE, 'Retry-After': '1200'})
+            try:
+                run_id = runner.start(body.dataset, identity.username)
+            except BenchmarkBusy:
+                raise HTTPException(409, 'benchmark_running', headers=PRIVATE) from None
+            except (OSError, datasets.DatasetError):
+                raise HTTPException(409, 'dataset_unavailable', headers=PRIVATE) from None
         admin_store.audit(identity.username, 'benchmark_started', f'run={run_id} dataset={body.dataset}')
         return private(run_view(evaluation.run(run_id)), status_code=202)
 

@@ -4,6 +4,10 @@ A protected portal for operators and evaluators. It shows live operational data 
 traffic and benchmark scores for the eight evaluation metrics. Every value comes from the admin API on
 the same server. The portal never invents a value and never shows a target as a result.
 
+The [admin and corpus sync runbook](../Docs/ADMIN_CORPUS_SYNC.md) covers the
+main frontend's `/admin/` route, saved-chat ratings, Crawl & Ingest Pipeline,
+OCR setup, isolated development publication and answer validation.
+
 ## Run it locally
 
 Use one PowerShell window for each step.

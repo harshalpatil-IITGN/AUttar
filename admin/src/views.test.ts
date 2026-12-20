@@ -139,7 +139,8 @@ describe('layout', () => {
     const markup = sidebar('security', false).value
     for (const route of ROUTES) expect(markup).toContain(`href="#/${route.id}"`)
     expect(markup).toContain('aria-current="page"')
-    expect(ROUTES).toHaveLength(9)
+    expect(ROUTES.map(route => route.id)).toContain('pipeline')
+    expect(ROUTES.map(route => route.id)).toContain('saved-review')
     expect(routeFromHash('#/benchmark')).toBe('benchmark')
     expect(routeFromHash('#/nope')).toBe('overview')
   })

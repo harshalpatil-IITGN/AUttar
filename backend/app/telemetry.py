@@ -144,6 +144,9 @@ class TracedSnapshot:
     def __init__(self, snapshot):
         self._snapshot = snapshot
 
+    def replace_snapshot(self, snapshot):
+        self._snapshot = snapshot
+
     @property
     def index(self):
         return RecordingIndex(self._snapshot.index)

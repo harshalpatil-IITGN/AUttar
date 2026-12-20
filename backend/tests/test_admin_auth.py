@@ -12,7 +12,7 @@ from backend.app.admin.auth import hash_password, password_problem, verify_passw
 
 from admin_support import PASSWORD, WRITE, add_admin, admin_app, login, signed_in
 
-SAMPLE_PATH = {'run_id': '1', 'case_id': '1'}
+SAMPLE_PATH = {'run_id': '1', 'case_id': '1', 'interaction_id': '1'}
 
 
 def flatten(routes):

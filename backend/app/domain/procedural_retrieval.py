@@ -5,9 +5,9 @@ from urllib.parse import urlsplit
 
 from backend.app.domain.retrieval import tokens
 from backend.app.index_contract import chunk_prefix
+from backend.app.ingestion.scope import PUBLIC_AU_HOSTS
 
 
-PUBLIC_AU_HOSTS = {'www.au.bank.in', 'www.aubank.in'}
 ACTIONS = {
     'cancel': 'close', 'cancelled': 'close', 'cancellation': 'close',
     'cancelation': 'close', 'cancallation': 'close', 'canceling': 'close', 'cancelling': 'close',

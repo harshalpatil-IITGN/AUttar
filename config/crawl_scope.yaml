@@ -3,9 +3,10 @@
 page_limit: 150
 short_words: 70
 include_blog: false
-# Selected self-service guides are eligible only in the wider banking crawl.
-# Keep the rest of the blog inventory out of the published banking corpus.
+# Public banking education and self-service articles are eligible in the wider
+# crawl. Unrelated blog topics and excluded/private paths remain out of scope.
 banking_blog_include:
+  - '^/blogs/[a-z0-9-]*(?:saving|deposit|banking|bank-account|current-account|salary-account|credit-card|debit-card|loan|emi|interest|investment|mutual-fund|insurance|tax|payment|upi|fastag|fraud|scam|money-mule|kyc|nominee|financial-literacy|credit-score)[a-z0-9-]*/?$'
   - '^/blogs/how-to-(?:cancel-a-credit-card|close-credit-card|activate-credit-card|block-a-debit-card|redeem-your-debit-card-points)/?$'
   - '^/blogs/how-to-(?:change-mobile-number-in-your-current-account|change-your-savings-account-contact-information-instantly|get-bank-statement-online)/?$'
   - '^/blogs/how-to-(?:close-a-fixed-deposit-on-maturity|renew-fixed-deposit-account|open-fixed-deposit-account-step-by-step-guide|open-au-small-finance-bank-fixed-deposit-online)/?$'
@@ -16,9 +17,11 @@ include:
   - 'faq|frequently-asked|help|support|contact-us'
   - 'schedule[-_/]?of[-_/]?charges|(?:fees?|charges?|rates?).*\.pdf$'
 banking_include:
+  - '^/(?:offer|offers|campaign|campaigns|benefit-campaign-page|royale-offer-page|interest-rate|terms-and-conditions|terms-and-condition|terms-conditions)(?:/|$)'
   - '^/(?:personal-banking|business-banking|premium-banking|nri-banking|investment|insurance-mutual-funds|cards|loans?|interest-rates?|service-fee|safe-banking|tnc|au-forms|au-salary-account|banking|digital-banking)(?:/|$)'
   - '^/(?:3-in-1|au-digital-lending|au-royale-tnc|au-salary-value-and-platinum-tnc|branch-locator|charges-for-wheels-product|current-account-navigator|debit-card-services|deceased-claim-settlement|digital-banking-units|fair-practices-code-for-mfi-customers|fastag-terms-conditions|financial-literacy|fincare-products|fincare-service-fee|glossary|lit-terms-and-conditions|locker-agreements|notice-board|products|report-unauthorised-transactions|safe-banking-page|safe-banking-tips|schedule-of-mbl|video-banking)(?:/|$)'
 banking_exclude:
+  - '(?:^|/)(?:thankyou[^/]*|thank-you[^/]*|[^/]+-thankyou|interest-shown|checksum|[^/]+-checksum)(?:/|$)'
   - '(?:^|/)(?:404|reset-password|emi-payment|(?:commercial-)?credit-cards-bill-payment|consent-for-[^/]+)(?:/|$)'
   - '\.(?:gif|ico|jpe?g|png|svg|webp|css|js|zip|mp[34]|woff2?|xlsx?|docx?|pptx?)(?:/|$)'
 exclude:

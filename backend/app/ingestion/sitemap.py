@@ -31,6 +31,21 @@ def discover(fetcher, scope, file: Path):
     seen = set()
     pages = {}
     excluded_unsafe = 0
+    optional_sitemaps = set()
+    if scope.all_banking:
+        pages[fetcher.policy.clean(fetcher.policy.base_url + '/')] = ('', False)
+        offers = 'https://offers.au.bank.in/'
+        if urlsplit(offers).hostname in fetcher.policy.allowed_hosts:
+            pages[offers] = ('', False)
+            try:
+                rules = fetcher.robots_for(offers)
+            except FetchError:
+                # Keep the seed for the crawl report; do not retry a blocked host.
+                pass
+            else:
+                offered = rules.site_maps() or [offers + 'sitemap.xml']
+                optional_sitemaps.update(offered)
+                pending.extend((url, False) for url in offered)
     while pending:
         raw, blog = pending.popleft()
         try:
@@ -47,7 +62,16 @@ def discover(fetcher, scope, file: Path):
         if len(seen) >= 300:
             raise FetchError("failed", "Sitemap discovery limit exceeded")
         seen.add((url, blog))
-        fetched = fetcher.fetch(url, allowed_path=sitemap_path)
+        try:
+            fetched = fetcher.fetch(url, allowed_path=sitemap_path)
+        except FetchError:
+            if url in optional_sitemaps and not fetcher.blocked:
+                continue
+            raise
+        if fetched.response.code in (404, 410) and url in optional_sitemaps:
+            # The portal may not publish a sitemap; discover its public links
+            # from its seeded root instead.
+            continue
         if fetched.response.code != 200:
             raise FetchError("failed", f"Sitemap HTTP {fetched.response.code}")
         data = fetched.response.body
@@ -59,6 +83,8 @@ def discover(fetcher, scope, file: Path):
         try:
             root = ET.fromstring(data)
         except ET.ParseError as error:
+            if url in optional_sitemaps:
+                continue
             raise FetchError("failed", "Sitemap did not contain valid XML") from error
         kind = node_name(root.tag)
         if kind not in ("sitemapindex", "urlset"):

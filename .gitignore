@@ -20,6 +20,7 @@ build/
 
 # Local data, downloads and generated artifacts
 data/
+data.zip
 *.pdf
 *.log
 /backend/*.db*

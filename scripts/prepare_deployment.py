@@ -8,13 +8,13 @@ from uuid import uuid4
 from zipfile import ZIP_DEFLATED, ZipFile
 
 from backend.app.domain.live_snapshot import ROOT, DATABASE
-from scripts.publish_snapshot import E5_SNAPSHOT, load_e5_snapshot
+from scripts.publish_snapshot import E5_SNAPSHOT, banking_namespace, load_e5_snapshot
 
 
 def main():
     _, snapshot = load_e5_snapshot()
     snapshot_id = snapshot['manifest']['id']
-    if snapshot['manifest'].get('namespace') != 'banking':
+    if not banking_namespace(snapshot['manifest'].get('namespace')):
         raise SystemExit('Publish the banking corpus first.')
     with closing(sqlite3.connect(DATABASE.resolve().as_uri() + '?mode=ro', uri=True)) as source:
         records = source.execute(

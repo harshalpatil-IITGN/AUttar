@@ -27,6 +27,10 @@ TEXT_FIELD = "chunk_text"
 BANKING_NAMESPACE = "banking"
 
 
+def banking_namespace(value):
+    return isinstance(value, str) and bool(re.fullmatch(r'banking(?:-[a-z0-9-]{1,40})?', value))
+
+
 def load_ollama_snapshot():
     raw = in_data(OLLAMA_SNAPSHOT).read_bytes()
     payload = json.loads(raw)
@@ -50,21 +54,23 @@ def build_e5_snapshot():
     write_e5_snapshot(local["source"], local["chunks"])
 
 
-def write_e5_snapshot(source, chunks, *, banking=False):
+def write_e5_snapshot(source, chunks, *, banking=False, target=None, namespace=BANKING_NAMESPACE):
     embedding = {
         "provider": "pinecone", "model": E5_MODEL, "dimension": 1024,
         "revision": "managed", "preprocessing": "masked-passage-v1",
     }
     if banking:
-        embedding["corpus"] = BANKING_NAMESPACE
+        if not banking_namespace(namespace):
+            raise ValueError('Invalid banking namespace')
+        embedding["corpus"] = namespace
     manifest = {
         "id": snapshot_id(source, embedding, chunks), "index_name": E5_INDEX,
         "embedding": embedding, "metric": "cosine", "created_at": max(chunk["crawled_at"] for chunk in chunks),
     }
     if banking:
-        manifest["namespace"] = BANKING_NAMESPACE
+        manifest["namespace"] = namespace
     payload = {"manifest": manifest, "source": source, "chunks": chunks}
-    target = in_data(E5_SNAPSHOT)
+    target = in_data(target or E5_SNAPSHOT)
     with NamedTemporaryFile(dir=target.parent, delete=False) as handle:
         temporary = Path(handle.name)
         try:
@@ -78,15 +84,16 @@ def write_e5_snapshot(source, chunks, *, banking=False):
     return payload
 
 
-def load_e5_snapshot():
-    if not E5_SNAPSHOT.is_file():
+def load_e5_snapshot(path=None):
+    path = path or E5_SNAPSHOT
+    if not path.is_file():
         raise ValueError("Run publish-snapshot.ps1 build first.")
-    raw = in_data(E5_SNAPSHOT).read_bytes()
+    raw = in_data(path).read_bytes()
     data = json.loads(raw)
     manifest = data["manifest"]
     if (manifest["embedding"]["model"] != E5_MODEL or manifest["index_name"] != E5_INDEX
             or manifest.get("namespace") != manifest["embedding"].get("corpus")
-            or manifest.get("namespace") not in (None, BANKING_NAMESPACE)
+            or (manifest.get("namespace") is not None and not banking_namespace(manifest.get("namespace")))
             or snapshot_id(data["source"], manifest["embedding"], data["chunks"]) != manifest["id"]):
         raise ValueError("The E5 snapshot does not match its manifest. Rebuild it.")
     return raw, data
@@ -179,11 +186,15 @@ def publish_pinecone(payload, host, key):
     verify_count(host, key, path, len(records))
 
 
-def sync_banking_index(store, payload, host, key):
+def sync_banking_index(store, payload, host, key, *, progress=None):
     records = pinecone_records(payload)
-    path = f"/namespaces/{BANKING_NAMESPACE}"
+    namespace = payload.get('manifest', {}).get('namespace', BANKING_NAMESPACE)
+    if not banking_namespace(namespace):
+        raise ValueError('Invalid banking namespace')
+    path = f"/namespaces/{namespace}"
+    record_owner = host if namespace == BANKING_NAMESPACE else f'{host}/{namespace}'
     known = dict(store.db.execute(
-        "SELECT chunk_id,record_hash FROM pinecone_documents WHERE index_host=?", (host,),
+        "SELECT chunk_id,record_hash FROM pinecone_documents WHERE index_host=?", (record_owner,),
     ))
     fingerprints = {
         record["_id"]: sha256(json.dumps(record, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()
@@ -199,19 +210,21 @@ def sync_banking_index(store, payload, host, key):
     print(f"Pinecone sync will upsert {len(changed):,} records and remove {len(retired):,}.", flush=True)
     started = monotonic()
     total_batches = (len(changed) + 39) // 40
+    if progress:
+        progress('upsert', 0, len(changed), None, f'{total_batches} upsert batches; {len(retired)} retired records')
     for start in range(0, len(changed), 40):
         batch = changed[start:start + 40]
         with store.db:
             store.db.executemany(
                 """INSERT INTO pinecone_documents VALUES (?,?,?) ON CONFLICT(index_host,chunk_id)
                    DO NOTHING""",
-                [(host, record["_id"], "") for record in batch],
+                [(record_owner, record["_id"], "") for record in batch],
             )
         write_pinecone(host, key, f"{path}/documents/upsert", {"documents": batch})
         with store.db:
             store.db.executemany(
                 "UPDATE pinecone_documents SET record_hash=? WHERE index_host=? AND chunk_id=?",
-                [(fingerprints[record["_id"]], host, record["_id"]) for record in batch],
+                [(fingerprints[record["_id"]], record_owner, record["_id"]) for record in batch],
             )
         completed = start + len(batch)
         elapsed = monotonic() - started
@@ -220,16 +233,22 @@ def sync_banking_index(store, payload, host, key):
         print(f"Upsert batch {start // 40 + 1}/{total_batches}: {completed:,}/{len(changed):,} "
               f"records; estimated upsert time remaining {minutes}m {seconds:02d}s "
               "(excludes deletion and verification).", flush=True)
+        if progress:
+            progress('upsert', completed, len(changed), remaining, f'Upsert batch {start // 40 + 1}/{total_batches}')
     for start in range(0, len(retired), 500):
         batch = retired[start:start + 500]
         write_pinecone(host, key, f"{path}/documents/delete", {"ids": batch})
         print(f"Delete batch {start // 500 + 1}/{(len(retired) + 499) // 500}: "
               f"{start + len(batch):,}/{len(retired):,} records.", flush=True)
+        if progress:
+            progress('delete', start + len(batch), len(retired), None, 'Deleting retired records')
     print("Checking that all expected records are visible in Pinecone...", flush=True)
+    if progress:
+        progress('verify', 0, len(records), None, 'Verifying the published record count')
     verify_count(host, key, path, len(records))
     with store.db:
         store.db.executemany("DELETE FROM pinecone_documents WHERE index_host=? AND chunk_id=?",
-                             [(host, chunk_id) for chunk_id in retired])
+                             [(record_owner, chunk_id) for chunk_id in retired])
 
 
 def search_pinecone(payload, host, key, question):
@@ -288,7 +307,8 @@ def archive_s3(raw, snapshot, bucket, profile):
     return uri
 
 
-def publish_database(database, policy, scope):
+def publish_database(database, policy, scope, *, progress=None, namespace=None):
+    namespace = namespace or os.environ.get('AUTTAR_PUBLISH_NAMESPACE') or BANKING_NAMESPACE
     with CrawlStore(database) as store:
         chunks = []
         for chunk in store.chunks():
@@ -300,20 +320,28 @@ def publish_database(database, policy, scope):
                 chunks.append(chunk)
         if not chunks:
             raise ValueError("No eligible banking chunks are available in SQLite.")
-        payload = write_e5_snapshot(sorted({chunk["url"] for chunk in chunks}), chunks, banking=True)
+        candidate = E5_SNAPSHOT.with_name('pinecone_e5_candidate.json')
+        payload = write_e5_snapshot(sorted({chunk["url"] for chunk in chunks}), chunks, banking=True, target=candidate, namespace=namespace)
         snapshot = payload["manifest"]["id"]
-        raw, built = load_e5_snapshot()
+        raw, built = load_e5_snapshot(candidate)
         if built["manifest"]["id"] != snapshot:
             raise RuntimeError("Another process replaced the local snapshot. Retry publishing.")
         print(f"S3 snapshot size is {len(raw):,} bytes.", flush=True)
 
-        settings = dotenv_values(ROOT / ".env", interpolate=False)
+        settings = {**dotenv_values(ROOT / ".env", interpolate=False), **os.environ}
         bucket = settings.get("AUTTAR_S3_BUCKET") or ""
         profile = settings.get("AUTTAR_AWS_PROFILE")
+        if progress:
+            progress('archive', 0, None, None, 'Checking AWS and Pinecone access and archiving candidate')
         check_s3(bucket, profile)
         host, key = pinecone_settings()
         uri = archive_s3(raw, snapshot, bucket, profile)
-        sync_banking_index(store, payload, host, key)
+        # In-place upserts can leave the namespace incomplete after failure.
+        # Keep the previous local manifest until count verification succeeds;
+        # the persisted marker blocks serving mixed-version answers.
+        with store.db:
+            store.db.execute('INSERT OR REPLACE INTO corpus_publication_pending VALUES (1,?)', (snapshot,))
+        sync_banking_index(store, payload, host, key, progress=progress)
         with store.db:
             store.db.execute(
                 """INSERT INTO snapshot_publications(snapshot_id,index_host,indexed_at,s3_uri,record_count)
@@ -322,6 +350,11 @@ def publish_database(database, policy, scope):
                    indexed_at=excluded.indexed_at,s3_uri=excluded.s3_uri,record_count=excluded.record_count""",
                 (snapshot, host, now(), uri, len(chunks)),
             )
+        candidate.replace(in_data(E5_SNAPSHOT))
+        with store.db:
+            store.db.execute('INSERT OR REPLACE INTO corpus_active_snapshot VALUES (1,?)', (snapshot,))
+            store.db.execute('DELETE FROM corpus_publication_pending WHERE id=1')
+        return snapshot
 
 
 def main():
@@ -353,7 +386,7 @@ def main():
         snapshot = payload["manifest"]["id"]
         print(f"Validated {len(payload['chunks'])} E5 passages in {snapshot}.", flush=True)
         if args.command == "pinecone":
-            if payload["manifest"].get("namespace") == BANKING_NAMESPACE:
+            if banking_namespace(payload["manifest"].get("namespace")):
                 raise ValueError("Use crawl.ps1 publish to sync the banking namespace and its SQLite metadata.")
             publish_pinecone(payload, *pinecone_settings())
         elif args.command == "search":

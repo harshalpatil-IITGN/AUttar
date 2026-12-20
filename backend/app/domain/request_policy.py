@@ -39,6 +39,7 @@ MESSAGES = {
         'crisis': 'I’m sorry you’re feeling this way. Your safety matters. If you may hurt yourself now, please call emergency services (112 in India) or go to the nearest hospital. Reach out to a trusted person who can stay with you. You can also contact Tele-MANAS at 14416 in India for mental health support.',
         'unrelated': 'I can help you with public information about AU banking. Could you ask about an AU product or service?',
         'rates': 'Please check the official AU rate page for the latest applicable deposit rates and terms.',
+        'offers': 'I could not verify current offers from the dedicated AU offers pages. Please check with AU support for available offers and their conditions.',
         'parts_incomplete': 'I could not separate every request reliably. Please ask any remaining questions individually.',
         'parts_limit': 'Please ask the remaining questions in a separate message.',
         'parts_links': 'Official AU pages for questions {numbers}.',
@@ -53,6 +54,7 @@ MESSAGES = {
         'crisis': 'मुझे दुख है कि आप ऐसा महसूस कर रहे हैं। आपकी सुरक्षा ज़रूरी है। यदि आप अभी खुद को नुकसान पहुँचा सकते हैं, भारत में 112 पर कॉल करें या पास के अस्पताल जाएँ। किसी भरोसेमंद व्यक्ति को अपने साथ रखें। मानसिक स्वास्थ्य सहायता के लिए Tele-MANAS 14416 पर कॉल कर सकते हैं।',
         'unrelated': 'मैं AU की सार्वजनिक बैंकिंग जानकारी में मदद कर सकता हूँ। कृपया AU के उत्पाद या सेवा के बारे में पूछें।',
         'rates': 'नवीनतम लागू जमा दरों और शर्तों के लिए आधिकारिक AU दर पन्ना देखें।',
+        'offers': 'मैं AU के ऑफर पन्नों से वर्तमान ऑफरों की पुष्टि नहीं कर पाया। उपलब्ध ऑफर और उनकी शर्तों के लिए AU सहायता से संपर्क करें।',
         'parts_incomplete': 'मैं सभी सवालों को अलग-अलग नहीं समझ पाया। कृपया बाकी सवाल अलग से पूछें।',
         'parts_limit': 'कृपया बाकी सवाल अलग संदेश में पूछें।',
         'parts_links': 'सवाल {numbers} के लिए आधिकारिक AU पन्ने।',
@@ -67,6 +69,7 @@ MESSAGES = {
         'crisis': 'Mujhe dukh hai ki aap aisa feel kar rahe hain. Aapki safety zaroori hai. Agar abhi khud ko nuksan pahunchane ka khatra hai, India mein 112 call karein ya nearest hospital jaayein. Kisi bharosemand insaan ko apne saath rakhein. Mental health support ke liye Tele-MANAS 14416 call kar sakte hain.',
         'unrelated': 'Main public AU banking information mein madad kar sakta hoon. AU product ya service ke baare mein poochhein.',
         'rates': 'Latest deposit rates aur applicable terms ke liye official AU rate page dekhein.',
+        'offers': 'Main AU offers pages se current offers verify nahi kar paaya. Available offers aur terms ke liye AU support se sampark karein.',
         'parts_incomplete': 'Main sabhi sawaalon ko alag se nahi samajh paaya. Baaki sawaal alag se poochhein.',
         'parts_limit': 'Baaki sawaal alag message mein poochhein.',
         'parts_links': 'Sawaal {numbers} ke liye official AU pages.',
@@ -92,7 +95,7 @@ def private_lookup(text):
 
 
 def refusal_for(snapshot, question, language, reason, *, queries=()):
-    if reason in {'private', 'credential', 'link', 'guess', 'rates'}:
+    if reason in {'private', 'credential', 'link', 'guess', 'rates', 'offers'}:
         topic = ' '.join((question.text, *queries))
         preferred = ()
         if FD_TOPIC.search(topic):

@@ -22,12 +22,20 @@ class Block:
 
 
 @dataclass(frozen=True)
+class ImageCandidate:
+    url: str
+    heading: tuple[str, ...]
+    anchor: str
+
+
+@dataclass(frozen=True)
 class Document:
     title: str
     blocks: tuple[Block, ...]
     canonical: str | None = None
     noindex: bool = False
     links: tuple[str, ...] = ()
+    images: tuple[ImageCandidate, ...] = ()
 
 
 def tidy(value: str) -> str:
@@ -51,6 +59,7 @@ def extract_html(body: bytes, url: str) -> Document:
         for tag in soup.find_all("meta")
         if tag.get("name", "").casefold() in {"robots", "auttarbot"}
     )
+    links = tuple(dict.fromkeys(a["href"] for a in soup.select("a[href]")))
     for tag in soup.select("script, style, nav, footer, aside, noscript, template, [role=navigation]"):
         if getattr(tag, "parent", None) is not None:
             tag.decompose()
@@ -61,12 +70,18 @@ def extract_html(body: bytes, url: str) -> Document:
     h1 = main.find("h1")
     title = title or (tidy(h1.get_text(" ", strip=True)) if h1 else "") or "Untitled page"
     blocks = []
+    images = []
     heading = []
     anchor = ""
 
     def visit(node):
         nonlocal anchor
         if isinstance(node, Tag):
+            if node.name == 'img':
+                from .image_ocr import candidate_url
+                if candidate := candidate_url(node, url, [label for _, label in heading]):
+                    images.append(ImageCandidate(candidate, tuple(label for _, label in heading), anchor))
+                return
             if node.name in {"h1", "h2", "h3", "h4", "h5", "h6", "summary"}:
                 text = tidy(node.get_text(" ", strip=True))
                 level = 7 if node.name == "summary" else int(node.name[1])
@@ -91,6 +106,8 @@ def extract_html(body: bytes, url: str) -> Document:
                 text = tidy(node.get_text(" ", strip=True))
                 if text:
                     blocks.append(Block(tuple(label for _, label in heading), anchor, text))
+                for image in node.find_all('img'):
+                    visit(image)
                 return
             for child in node.children:
                 visit(child)
@@ -100,17 +117,23 @@ def extract_html(body: bytes, url: str) -> Document:
                 blocks.append(Block(tuple(label for _, label in heading), anchor, text))
 
     visit(main)
-    links = tuple(dict.fromkeys(a["href"] for a in main.select("a[href]")))
-    return Document(title, tuple(blocks), canonical, noindex, links)
+    return Document(title, tuple(blocks), canonical, noindex, links, tuple(dict.fromkeys(images)))
 
 
-def extract_pdf(body: bytes) -> Document:
+def extract_pdf(body: bytes, image_ocr=None) -> Document:
     import pymupdf
 
     blocks = []
     with pymupdf.open(stream=body, filetype="pdf") as pdf:
         title = tidy((pdf.metadata or {}).get("title") or "") or "PDF document"
         for number, page in enumerate(pdf, 1):
+            if image_ocr is not None and len(page.get_text().split()) < 8:
+                if number <= 40:
+                    if text := image_ocr.scan_pdf_page(page):
+                        blocks.append(Block((f'Page {number}', 'Image text (OCR)'), f'page={number}', text))
+                else:
+                    image_ocr.stats['skipped'] += 1
+                continue
             tables = page.find_tables().tables
             positioned = [(table.bbox[1], table_text(table.extract()), True) for table in tables]
             lines = {}

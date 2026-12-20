@@ -8,6 +8,8 @@ export const ROUTES = [
   { id: 'overview', label: 'Overview', icon: '◧' },
   { id: 'performance', label: 'Performance Metrics', icon: '↗' },
   { id: 'benchmark', label: 'Benchmark Evaluation', icon: '☑' },
+  { id: 'saved-review', label: 'Saved Chat Review', icon: '✓' },
+  { id: 'pipeline', label: 'Crawl & Ingest Pipeline', icon: '↻' },
   { id: 'retrieval', label: 'Retrieval Analytics', icon: '⌕' },
   { id: 'security', label: 'Security & Attacks', icon: '⛨' },
   { id: 'languages', label: 'Language Analytics', icon: 'अ' },

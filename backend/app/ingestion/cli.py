@@ -1,6 +1,7 @@
 """Operator entry points for AUttar crawl inventory, ingestion and reporting."""
 
 import argparse
+from contextlib import ExitStack
 from http.client import HTTPException
 import json
 import os
@@ -15,9 +16,10 @@ from dotenv import dotenv_values
 from backend.app.adapters.storage.sqlite_crawl import CrawlStore
 
 from .fetcher import BLOCKED_MESSAGE, FetchError, Fetcher
-from .runner import crawl, ingest_local, inventory_urls
+from .runner import crawl, ingest_local, inventory_urls, refresh_targets
 from .scope import Scope, URLPolicy
 from .sitemap import discover
+from .job_lock import corpus_job_lock
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -51,6 +53,8 @@ def parser():
         live = commands.add_parser(command, help=help_text)
         live.add_argument("--limit", type=positive)
         live.add_argument("--scope", default="/", help="Select a URL path prefix")
+        if command != 'plan':
+            live.add_argument('--ocr', action='store_true', help='Extract text from selected public images with local Tesseract')
         if command != "pipeline":
             live.add_argument("--all-banking", action="store_true")
     commands.add_parser("publish", help="Publish existing SQLite chunks to Pinecone and S3")
@@ -65,12 +69,15 @@ def main(argv=None):
     args = cli.parse_args(argv)
     if hasattr(args, "scope") and (not args.scope.startswith("/") or any(c in args.scope for c in "?#")):
         cli.error("--scope must be a URL path prefix such as /")
+    stack = ExitStack()
     try:
         data = ROOT / "data"
         if data.resolve() != data:
             raise ValueError("data must be a directory inside the project checkout")
         inventory = data / "inventory" / "sitemap_urls.csv"
         database = data / "auttar.db"
+        if args.command in {'discover', 'run', 'pipeline', 'publish', 'ingest-local'}:
+            stack.enter_context(corpus_job_lock(data))
         manual = data / "manual_html"
         if any(not path.resolve().is_relative_to(data) for path in (inventory, database, manual)):
             raise ValueError("Crawl storage paths must remain inside data/")
@@ -104,13 +111,17 @@ def main(argv=None):
         with CrawlStore(database) as store:
             if args.command in {"run", "pipeline"}:
                 limit = args.limit if all_banking else min(args.limit or 150, scope.page_limit)
-                selected = list(inventory_urls(inventory, policy, scope, args.scope, limit))
+                selected = refresh_targets(store, inventory, policy, scope, args.scope, limit)
                 if not selected:
                     raise ValueError("No eligible sitemap URLs matched the requested scope.")
                 print(f"Starting crawl with {len(selected)} sitemap URLs.", flush=True)
+                from .image_ocr import ImageOCR
+                ocr = ImageOCR(fetcher) if args.ocr else None
                 report = store.report(crawl(store, fetcher, scope, selected, follow_links=all_banking,
                                             path_prefix=args.scope, limit=limit,
-                                            progress=crawl_progress))
+                                            progress=crawl_progress, image_ocr=ocr))
+                if ocr is not None:
+                    report['image_ocr'] = ocr.stats
             elif args.command == "ingest-local":
                 report = store.report(ingest_local(store, policy, scope, manual))
             else:
@@ -135,6 +146,8 @@ def main(argv=None):
     except (ValueError, OSError, RuntimeError, HTTPException, sqlite3.Error, CalledProcessError, BadZipFile) as error:
         print(f"Crawl command failed: {error}", file=sys.stderr)
         return 1
+    finally:
+        stack.close()
 
 
 def publish(database, policy, scope):
@@ -147,7 +160,8 @@ def publish(database, policy, scope):
 
 
 def crawl_progress(processed, pending):
-    print(f"Crawl processed {processed} URLs, {pending} queued.", flush=True)
+    if processed % 50 == 0 or not pending:
+        print(f"Crawl processed {processed} URLs, {pending} queued.", flush=True)
 
 
 if __name__ == "__main__":

@@ -79,10 +79,12 @@ class Fetcher:
         self.last_request = None
         self.rules = {}
         self.blocked = False
+        self.blocked_hosts = set()
 
     def _request(self, url: str, extra: dict) -> Response:
-        if self.blocked:
-            raise FetchError("blocked_by_site", BLOCKED_MESSAGE)
+        host = urlsplit(url).hostname
+        if self.blocked or host in self.blocked_hosts:
+            raise FetchError("blocked_by_site", BLOCKED_MESSAGE, url=url)
         headers = {"User-Agent": self.user_agent, **extra}
         for attempt in range(3):
             if self.last_request is not None:
@@ -96,7 +98,9 @@ class Fetcher:
             else:
                 if (reply.code in (403, 429)
                         or (200 <= reply.code < 300 and (not reply.body.strip() or is_challenge(reply)))):
-                    self.blocked = True
+                    self.blocked_hosts.add(host)
+                    if host in {urlsplit(self.policy.base_url).hostname, 'www.au.bank.in', 'au.bank.in'}:
+                        self.blocked = True
                     raise FetchError("blocked_by_site", BLOCKED_MESSAGE, url=url)
                 if reply.code not in RETRYABLE or attempt == 2:
                     return reply

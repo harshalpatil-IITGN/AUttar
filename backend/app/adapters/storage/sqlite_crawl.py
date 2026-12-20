@@ -44,6 +44,12 @@ CREATE TABLE IF NOT EXISTS pinecone_documents (
     index_host TEXT NOT NULL, chunk_id TEXT NOT NULL, record_hash TEXT NOT NULL,
     PRIMARY KEY (index_host, chunk_id)
 );
+CREATE TABLE IF NOT EXISTS corpus_publication_pending (
+    id INTEGER PRIMARY KEY CHECK(id=1), snapshot_id TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS corpus_active_snapshot (
+    id INTEGER PRIMARY KEY CHECK(id=1), snapshot_id TEXT NOT NULL
+);
 CREATE INDEX IF NOT EXISTS ix_crawl_items_run ON crawl_items(run_id);
 """
 
@@ -64,7 +70,7 @@ class CrawlStore:
 
     def __enter__(self):
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.db = sqlite3.connect(self.path)
+        self.db = sqlite3.connect(self.path, timeout=30)
         self.db.row_factory = sqlite3.Row
         self.db.execute("PRAGMA foreign_keys=ON")
         self.db.executescript(SCHEMA)

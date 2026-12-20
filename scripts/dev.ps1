@@ -11,7 +11,9 @@ Push-Location (Split-Path -Parent $PSScriptRoot)
 $previousLoadFlag = $env:AUTTAR_LOAD_LOCAL_ENV
 $previousRetrievalProvider = $env:AUTTAR_RETRIEVAL_PROVIDER
 $previousAnswerProvider = $env:AUTTAR_ANSWER_PROVIDER
+$previousEnvironment = $env:AUTTAR_ENVIRONMENT
 try {
+    $env:AUTTAR_ENVIRONMENT = 'development'
     if ($OpenAI -and $Ollama) { throw 'Choose either -OpenAI or -Ollama.' }
     if ($OpenAI) { $env:AUTTAR_ANSWER_PROVIDER = 'openai' }
     if ($Pinecone) { $env:AUTTAR_RETRIEVAL_PROVIDER = 'pinecone' }
@@ -28,5 +30,6 @@ try {
     $env:AUTTAR_LOAD_LOCAL_ENV = $previousLoadFlag
     $env:AUTTAR_RETRIEVAL_PROVIDER = $previousRetrievalProvider
     $env:AUTTAR_ANSWER_PROVIDER = $previousAnswerProvider
+    $env:AUTTAR_ENVIRONMENT = $previousEnvironment
     Pop-Location
 }
